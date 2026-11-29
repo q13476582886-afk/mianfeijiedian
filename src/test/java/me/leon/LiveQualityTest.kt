@@ -156,13 +156,13 @@ class LiveQualityTest {
             appendLine()
             appendLine("- Sources checked: ${rows.size}")
             appendLine("- Sources yielding nodes: ${rows.count { it.count > 0 }}")
-            appendLine("- Unique parsed nodes: $D{unique}")
-            appendLine("- TCP sample: $D{tcpPassed} / $D{tcpTested}")
+            appendLine("- Unique parsed nodes: ${unique}")
+            appendLine("- TCP sample: ${tcpPassed} / ${tcpTested}")
             appendLine("- Mihomo protocol + HTTPS verified: ${verified.size}")
             appendLine()
             appendLine("## Source outcome counts")
             rows.groupingBy { it.outcome }.eachCount().toSortedMap().forEach { (k, v) ->
-                appendLine("- $D{k}: $D{v}")
+                appendLine("- ${k}: ${v}")
             }
             appendLine()
             appendLine("TCP means socket connection only. Mihomo-verified means a real proxy protocol " +
@@ -212,7 +212,7 @@ class LiveQualityTest {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(url.toByteArray(StandardCharsets.UTF_8))
             .take(4).joinToString("") { "%02x".format(it) }
-        return "$D{host}#$D{digest}"
+        return "${host}#${digest}"
     }
 
     private fun csv(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
