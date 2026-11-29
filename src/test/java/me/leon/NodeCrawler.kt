@@ -90,9 +90,9 @@ class NodeCrawler {
         }
 
         val mergedNodes =
-            sourceResults.fold(linkedSetOf<Sub>()) { acc, result ->
-                acc.apply { addAll(result.nodes) }
-            }
+            sourceResults
+                .flatMap { it.nodes }
+                .distinctBy { it.connectionKey() }
         val totalNodeCount = mergedNodes.size
 
         val tcpPassed =
