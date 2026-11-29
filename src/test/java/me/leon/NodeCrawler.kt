@@ -14,8 +14,6 @@ class NodeCrawler {
 
     private val onlyGenerateAll = true
 
-    private val maps = linkedMapOf<String, LinkedHashSet<Sub>>()
-
     private val typeMapper = mapOf(
         SS::class.java to (NODE_SS to "ss节点: "),
         SSR::class.java to (NODE_SSR to "ssr节点: "),
@@ -82,7 +80,7 @@ class NodeCrawler {
                                 )
                             }
                     }
-                    .map { (source, deferred) -> deferred.await() }
+                    .map { it.second.await() }
             }
 
         sourceResults.forEach { result ->
@@ -120,7 +118,7 @@ class NodeCrawler {
                 }
                 .sortedBy { it.name }
 
-        NODE_OK.writeLine(validNodes.joinToString("\\n") { it.toUri() }, false)
+        NODE_OK.writeLine(validNodes.joinToString("\n") { it.toUri() }, false)
 
         println("合并去重后节点: $totalNodeCount")
         println("TCP 连通节点: ${validNodes.size}")
@@ -136,7 +134,7 @@ class NodeCrawler {
             .groupBy { it.javaClass }
             .forEach { (clazz, subList) ->
                 subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
-                val data = subList.joinToString("\\n") { it.toUri() }.b64Encode()
+                val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
                 NODE_VLESS.writeLine()
                 writeData(clazz, data, subList)
             }
@@ -145,7 +143,7 @@ class NodeCrawler {
             .groupBy { it.javaClass }
             .forEach { (clazz, subList) ->
                 subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
-                val data = subList.joinToString("\\n") { it.toUri() }.b64Encode()
+                val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
                 NODE_HYS2.writeLine()
                 writeData(clazz, data, subList)
             }
@@ -240,7 +238,7 @@ class NodeCrawler {
             .take(140)
 
     private fun writeSourceReport(results: List<SourceResult>) {
-        nodeInfo.writeLine("\\n### 订阅来源抓取统计")
+        nodeInfo.writeLine("\n### 订阅来源抓取统计")
         nodeInfo.writeLine("| 来源 | 解析节点数 | 耗时 | 结果 |")
         nodeInfo.writeLine("|---|---:|---:|---|")
         results
@@ -256,8 +254,6 @@ class NodeCrawler {
     companion object {
         private val nodeInfo = "$ROOT/info.md"
         const val CUSTOM_INFO = "防失效github SubCrawler"
-        private var subCount = 0
-        private var nodeCount = 0
         private const val YEAR = "{YYYY}"
         private const val MONTH = "{MM}"
         private const val DAY = "{DD}"
