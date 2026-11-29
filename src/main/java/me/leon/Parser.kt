@@ -48,7 +48,7 @@ object Parser {
         }
             .getOrElse {
                 "parseV2ray err".debug(uri)
-                println("VMess entry rejected (${D}{it.javaClass.simpleName})")
+                println("VMess entry rejected (" + it.javaClass.simpleName + ")")
                 NoSub
             }
 
