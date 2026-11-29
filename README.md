@@ -17,9 +17,18 @@ https://raw.githubusercontent.com/danmaifu/mianfeijiedian/main/feed/clash-202611
 ```
 ## 抓取来源
 
-| 来源网站 |
-|------|
-| clashfreenode.com |
+订阅源由 `sub/pool/subs` 维护；动态订阅源列表由 `sub/pool/sublists` 维护。当前在原有来源基础上增加了以下公开上游：
+
+| 上游来源 | 订阅入口 |
+|------|------|
+| clashfreenode.com | 原有来源 |
+| [Barabama/FreeNodes](https://github.com/Barabama/FreeNodes) | merged.txt |
+| [learnLi/free-nodes](https://github.com/learnLi/free-nodes) | Releases / list.txt |
+| [SoliSpirit/v2ray-configs](https://github.com/SoliSpirit/v2ray-configs) | Subscriptions/Sub2–Sub4.txt |
+
+抓取时会对来源地址去重；单个来源超时、失效或格式不兼容不会中断其他来源。每次抓取后，`sub/info.md` 会记录各来源解析出的节点数、耗时和结果。来源 URL 的查询参数不会写入报告，以免意外泄露订阅令牌。
+
+**注意：** 这些均为第三方公开发布的订阅数据，节点运营者身份和隐私做法无法由本项目验证。TCP 连通或测速通过也不代表节点可信或长期稳定；不要用来传输敏感信息。
 
 ## 客户端下载
 
