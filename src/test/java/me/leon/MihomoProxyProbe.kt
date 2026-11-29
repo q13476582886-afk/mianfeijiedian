@@ -26,6 +26,7 @@ object MihomoProxyProbe {
         val status: Int,
         val latencyMs: Long,
         val downloadMbps: Double?,
+        val errorType: String = "",
     )
 
     private data class VerifiedProxy(
@@ -112,6 +113,7 @@ object MihomoProxyProbe {
                     metrics.status,
                     metrics.latencyMs.takeIf { it != Long.MAX_VALUE },
                     metrics.downloadMbps,
+                    metrics.errorType,
                     elapsedMs = System.currentTimeMillis() - startedAt,
                 ))
                 val speed = metrics.downloadMbps
@@ -354,6 +356,7 @@ object MihomoProxyProbe {
     private fun requestThroughProxy(): RequestMetrics {
         val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
         var latencyMs = Long.MAX_VALUE
+        var requestErrorType = ""
         val status = runCatching {
             val connection = URL(TEST_URL).openConnection(proxy) as HttpURLConnection
             connection.connectTimeout = 5000
@@ -371,10 +374,13 @@ object MihomoProxyProbe {
             } finally {
                 connection.disconnect()
             }
-        }.getOrDefault(-1)
+        }.getOrElse { error ->
+            requestErrorType = error.javaClass.simpleName
+            -1
+        }
 
         val speed = if (status in 200..299) measureDownloadMbps(proxy) else null
-        return RequestMetrics(status, latencyMs, speed)
+        return RequestMetrics(status, latencyMs, speed, requestErrorType)
     }
 
     /**
