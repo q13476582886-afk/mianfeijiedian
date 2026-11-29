@@ -187,7 +187,7 @@ object Parser {
             return SubscriptionParseReport(linkedSetOf(), encoding, "empty_decoded_body", 0)
         }
 
-        val yamlLike = Regex("(?m)^\\\\s*proxies\\\\s*:").containsMatchIn(data)
+        val yamlLike = Regex("""(?m)^\s*proxies\s*:""").containsMatchIn(data)
         if (Regex("(?im)^[ \\t]*proxies[ \\t]*:[ \\t]*(?:null|~)?[ \\t]*(?:#.*)?$").containsMatchIn(data)) {
             return SubscriptionParseReport(linkedSetOf(), "clash-yaml", "yaml_empty", 0)
         }
