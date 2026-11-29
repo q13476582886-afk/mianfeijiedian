@@ -1,23 +1,26 @@
-name: Live subscription diagnostics
+name: Live subscription quality diagnostics
 
 on:
   push:
     branches:
       - feature/multi-source-reliability
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: live-subscription-diagnostics
+  group: live-subscription-quality-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   live-sources:
-    name: Fetch, parse, and TCP-sample public sources
+    name: Fetch, parse, and validate real proxies
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -31,7 +34,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Fetch and parse configured subscription sources
+      - name: Install pinned Mihomo core
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="1.19.34"
+          ARCHIVE="$RUNNER_TEMP/mihomo-linux-amd64.gz"
+          BINARY="$RUNNER_TEMP/mihomo"
+          curl --fail --location --silent --show-error \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v${VERSION}/mihomo-linux-amd64-v1-v${VERSION}.gz" \
+            --output "$ARCHIVE"
+          echo "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  $ARCHIVE" | sha256sum --check
+          gzip --decompress --stdout "$ARCHIVE" > "$BINARY"
+          chmod 0755 "$BINARY"
+          "$BINARY" -v
+
+      - name: Fetch sources, classify failures, and test real proxy requests
         env:
           RUN_SUBSCRIPTION_INTEGRATION: 'true'
-        run: ./gradlew --no-daemon test --tests 'me.leon.SubscriptionIntegrationTest' --info
+          MIHOMO_BINARY: ${{ runner.temp }}/mihomo
+        run: ./gradlew --no-daemon test --tests 'me.leon.LiveQualityTest'
+
+      - name: Upload source diagnostics and verified subscriptions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-quality-report-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/reports/subscription-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
