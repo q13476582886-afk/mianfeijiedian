@@ -1,9 +1,5 @@
 package me.leon
 
-import java.security.SecureRandom
-import java.security.cert.CertificateException
-import java.security.cert.X509Certificate
-import javax.net.ssl.*
 import me.leon.support.*
 
 private const val UUID_LENGTH = 36
@@ -13,46 +9,6 @@ object Parser {
     private val REG_SS = "([^:]+):([^@]+)@([^:]+):(\\d{1,5})/?".toRegex()
     private val REG_SSR_PARAM = "([^/]+)/\\?(.+)".toRegex()
     private val REG_TROJAN = "([^@]+)@([^:]+):(\\d{1,5})/?(?:\\?(.+))?".toRegex()
-
-    init {
-        // 信任过期证书
-        val trustAllCerts: Array<TrustManager> =
-            arrayOf(
-                object : X509TrustManager {
-                    @Throws(CertificateException::class)
-                    override fun checkClientTrusted(
-                        chain: Array<X509Certificate?>?,
-                        authType: String?
-                    ) {
-                        // if needed
-                    }
-
-                    @Throws(CertificateException::class)
-                    override fun checkServerTrusted(
-                        chain: Array<X509Certificate?>?,
-                        authType: String?
-                    ) {
-                        // if needed
-                    }
-
-                    override fun getAcceptedIssuers(): Array<X509Certificate> {
-                        return emptyArray()
-                    }
-                }
-            )
-        // Install the all-trusting trust manager
-        runCatching {
-            val sc = SSLContext.getInstance("SSL")
-            sc.init(null, trustAllCerts, SecureRandom())
-            val sslsc = sc.serverSessionContext
-            sslsc.sessionTimeout = 0
-            HttpsURLConnection.setDefaultSSLSocketFactory(sc.socketFactory)
-            HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
-        }
-            .getOrElse {
-                // if needed
-            }
-    }
 
     var debug = false
 
