@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/clas
 |------|------|
 | clashfreenode.com | 原有来源 |
 | [Barabama/FreeNodes](https://github.com/Barabama/FreeNodes) | merged.txt |
-| [learnLi/free-nodes](https://github.com/learnLi/free-nodes) | Releases / list.txt |
+| [learnLi/free-nodes](https://github.com/learnLi/free-nodes) | output branch / list.txt |
 | [SoliSpirit/v2ray-configs](https://github.com/SoliSpirit/v2ray-configs) | Subscriptions/Sub2–Sub4.txt |
 
 抓取时会对来源地址去重；单个来源超时、失效或格式不兼容不会中断其他来源。每次抓取后，`sub/info.md` 会记录各来源解析出的节点数、耗时和结果。来源 URL 的查询参数不会写入报告，以免意外泄露订阅令牌。
