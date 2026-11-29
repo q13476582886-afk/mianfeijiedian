@@ -16,7 +16,7 @@ object Parser {
     private val REG_SCHEMA_HASH = "(\\w+)://([^ #]+)(?:#([^#]+)?)?".toRegex()
     private val REG_SS = "([^:]+):([^@]+)@([^:]+):(\\d{1,5})/?".toRegex()
     private val REG_SSR_PARAM = "([^/]+)/\\?(.+)".toRegex()
-    private val REG_TROJAN = "([^@]+)@(.+):(\\d{1,5})/?(?:\\?(.+))?".toRegex()
+    private val REG_TROJAN = "([^@]+)@(.+?):(\\d{1,5})/?(?:\\?(.+))?".toRegex()
 
     var debug = false
 
@@ -122,7 +122,7 @@ object Parser {
             groupValues[2].also {
                 "parseTrojan data".debug(it)
                 REG_TROJAN.matchEntire(it)?.run {
-                    return Trojan(groupValues[1], groupValues[2], groupValues[3]).apply {
+                    return Trojan(groupValues[1], groupValues[2].removeSurrounding("[", "]"), groupValues[3]).apply {
                         this.remark = remark
                         query = groupValues[4]
                     }
@@ -141,7 +141,7 @@ object Parser {
             groupValues[2].also {
                 "parseVless data".debug(it)
                 REG_TROJAN.matchEntire(it)?.run {
-                    return Vless(groupValues[1], groupValues[2], groupValues[3]).apply {
+                    return Vless(groupValues[1], groupValues[2].removeSurrounding("[", "]"), groupValues[3]).apply {
                         this.remark = remark
                         query = groupValues[4]
                     }
@@ -160,7 +160,7 @@ object Parser {
             groupValues[2].also {
                 "parseHysteria2 data".debug(it)
                 REG_TROJAN.matchEntire(it)?.run {
-                    return Hysteria2(groupValues[1], groupValues[2], groupValues[3]).apply {
+                    return Hysteria2(groupValues[1], groupValues[2].removeSurrounding("[", "]"), groupValues[3]).apply {
                         this.remark = remark
                         query = groupValues[4]
                     }
@@ -187,7 +187,10 @@ object Parser {
             return SubscriptionParseReport(linkedSetOf(), encoding, "empty_decoded_body", 0)
         }
 
-        val yamlLike = Regex("(?m)^\\s*proxies\\s*:").containsMatchIn(data)
+        val yamlLike = Regex("(?m)^\\\\s*proxies\\\\s*:").containsMatchIn(data)
+        if (Regex("(?im)^[ \\t]*proxies[ \\t]*:[ \\t]*(?:null|~)?[ \\t]*(?:#.*)?$").containsMatchIn(data)) {
+            return SubscriptionParseReport(linkedSetOf(), "clash-yaml", "yaml_empty", 0)
+        }
         if (yamlLike) {
             return runCatching {
                 val clash = data
@@ -201,7 +204,7 @@ object Parser {
                 val nodes = linkedSetOf<Sub>()
                 rows.forEach { row ->
                     val parsed = runCatching { row.toNode() }.getOrNull()
-                    if (parsed != null && parsed !is NoSub) nodes.add(parsed)
+                    if (parsed != null && parsed !is NoSub && isValidNode(parsed)) nodes.add(parsed)
                 }
                 val status = when {
                     nodes.isNotEmpty() -> "parsed"
@@ -225,7 +228,7 @@ object Parser {
         val nodes = linkedSetOf<Sub>()
         supportedEntries.forEach { line ->
             val parsed = runCatching { parse(line.replace("/#", "#")) }.getOrNull()
-            if (parsed != null && parsed !is NoSub) nodes.add(parsed)
+            if (parsed != null && parsed !is NoSub && isValidNode(parsed)) nodes.add(parsed)
         }
         val status = when {
             nodes.isNotEmpty() -> "parsed"
@@ -259,6 +262,26 @@ object Parser {
             raw to "base64_invalid"
         }
     }
+
+    private fun isValidNode(node: Sub): Boolean =
+        runCatching {
+            if (node is NoSub) {
+                false
+            } else {
+                val server = node.SERVER
+                val port = node.serverPort
+                server.isNotBlank() && port in 1..65535 &&
+                    when (node) {
+                        is V2ray -> node.id.isNotBlank()
+                        is SS -> node.method.isNotBlank() && node.pwd.isNotBlank()
+                        is SSR -> node.method.isNotBlank() && node.protocol.isNotBlank() && node.password.isNotBlank()
+                        is Trojan -> node.password.isNotBlank()
+                        is Vless -> node.uuid.isNotBlank()
+                        is Hysteria2 -> node.uuid.isNotBlank()
+                        else -> false
+                    }
+            }
+        }.getOrDefault(false)
 
     private fun parseFromFileSub(path: String): LinkedHashSet<Sub> =
         parseSubscriptionContent(path.readText()).nodes
