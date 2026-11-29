@@ -8,18 +8,18 @@ import me.leon.support.readFromNet
 import me.leon.support.readLines
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 
 /**
  * Opt-in live test. Run with:
- * ./gradlew test --tests me.leon.SubscriptionIntegrationTest -DrunSubscriptionIntegration=true
+ * RUN_SUBSCRIPTION_INTEGRATION=true ./gradlew test --tests me.leon.SubscriptionIntegrationTest
  *
  * Never prints subscription URLs, node URIs, passwords, UUIDs, or query strings.
  */
-@EnabledIfSystemProperty(named = "runSubscriptionIntegration", matches = "true")
+@EnabledIfEnvironmentVariable(named = "RUN_SUBSCRIPTION_INTEGRATION", matches = "true")
 class SubscriptionIntegrationTest {
 
     private data class SourceResult(
