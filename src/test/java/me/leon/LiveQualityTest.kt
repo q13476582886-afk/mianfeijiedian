@@ -314,6 +314,6 @@ class LiveQualityTest {
     private fun csv(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
 
     private companion object {
-        const val MAX_BYTES = 2 * 1024 * 1024
+        const val MAX_BYTES = 8 * 1024 * 1024
     }
 }
