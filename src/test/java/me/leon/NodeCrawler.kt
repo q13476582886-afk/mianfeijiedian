@@ -122,7 +122,7 @@ class NodeCrawler {
 
         println("合并去重后节点: $totalNodeCount")
         println("TCP 连通节点: ${validNodes.size}")
-        nodeInfo.writeLine("更新时间${timeStamp()}\\r\\n", false)
+        nodeInfo.writeLine("更新时间${timeStamp()}\r\n", false)
         nodeInfo.writeLine("**总订阅来源: ${sources.size}**")
         nodeInfo.writeLine("**成功解析来源: ${sourceResults.count { it.nodes.isNotEmpty() }}**")
         nodeInfo.writeLine("**合并去重后节点: $totalNodeCount**")
