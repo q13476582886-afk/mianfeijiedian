@@ -1,6 +1,9 @@
 name: Live subscription diagnostics
 
 on:
+  push:
+    branches:
+      - feature/multi-source-reliability
   workflow_dispatch:
 
 permissions:
