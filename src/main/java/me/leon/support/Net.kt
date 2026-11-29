@@ -31,7 +31,9 @@ fun String.connect(
     } else {
         runCatching {
                 measureTimeMillis {
-                    Socket().connect(InetSocketAddress(this, port), timeout)
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(this, port), timeout)
+                    }
                     passes.add("$this:$port")
                 }
             }
