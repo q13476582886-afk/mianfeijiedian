@@ -188,7 +188,6 @@ object Parser {
 
     private fun parseFromNetwork(url: String): LinkedHashSet<Sub> {
         "parseFromNetwork".debug(url)
-        println(url)
         val data = url.readFromNet().b64SafeDecode()
         return runCatching {
             if (data.contains("proxies:"))
@@ -218,7 +217,7 @@ object Parser {
         }
             .getOrElse {
                 it.printStackTrace()
-                println("failed______ $url ${it.message}")
+                println("failed______ ${safeSourceLabel(url)} ${it.message}")
                 linkedSetOf()
             }
     }
@@ -230,6 +229,13 @@ object Parser {
             "^[A-Za-z]:".toRegex().find(uri) != null -> parseFromFileSub(uri)
             else -> linkedSetOf()
         }
+
+    private fun safeSourceLabel(url: String): String =
+        runCatching {
+            java.net.URI(url).let { "${it.host.orEmpty()}${it.path.orEmpty()}" }
+        }
+            .getOrDefault("unrecognized-source")
+            .take(140)
 
     fun String.debug(extra: String = "") {
         if (debug) println("$this $extra")
