@@ -8,6 +8,9 @@ import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -22,6 +25,15 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 @EnabledIfEnvironmentVariable(named = "RUN_SUBSCRIPTION_INTEGRATION", matches = "true")
 class LiveQualityTest {
     private data class Fetch(val status: Int?, val body: String, val error: String? = null)
+    private data class SourceListRow(
+        val label: String,
+        val http: Int?,
+        val outcome: String,
+        val discovered: Int,
+        val millis: Long,
+        val error: String?,
+    )
+    private data class SourceListFetch(val row: SourceListRow, val urls: List<String>)
     private data class Row(
         val label: String,
         val http: Int?,
@@ -37,22 +49,60 @@ class LiveQualityTest {
     @Test
     fun fetchClassifyProbeAndExport() = runBlocking {
         val gate = Semaphore(12)
-        val direct = "$ROOT/pool/subs".readLines().map { it.trim() }.filter(::isHttp)
-        val listUrls = "$ROOT/pool/sublists".readLines().map { it.trim() }.filter(::isHttp)
-        val dynamic = listUrls.map { url ->
+        val direct = "$ROOT/pool/subs".readLines()
+            .map { expandDateTokens(it.trim()) }
+            .filter(::isHttp)
+        val listUrls = "$ROOT/pool/sublists".readLines()
+            .map { expandDateTokens(it.trim()) }
+            .filter(::isHttp)
+
+        // Match the crawler's date-token expansion before fetching dynamic sources.
+        val listResults = listUrls.map { url ->
             async(Dispatchers.IO) {
                 gate.withPermit {
-                    val r = fetch(url)
-                    if (r.error == null && r.status?.let { it in 200..299 } == true) {
-                        r.body.lineSequence().map { it.trim() }.filter(::isHttp).toList()
+                    val startedAt = System.currentTimeMillis()
+                    val got = fetch(url)
+                    val discovered = if (got.error == null && got.status?.let { it in 200..299 } == true) {
+                        got.body.lineSequence()
+                            .map { expandDateTokens(it.trim()) }
+                            .filter(::isHttp)
+                            .toList()
                     } else {
-                        println("SOURCE_LIST ${label(url)} http=${r.status ?: "error"} error=${r.error.orEmpty()}")
                         emptyList()
                     }
+                    val outcome = when {
+                        got.error != null -> "fetch_error"
+                        got.status?.let { it in 200..299 } != true -> "http_error"
+                        discovered.isEmpty() -> "parsed_empty"
+                        else -> "parsed"
+                    }
+                    val row = SourceListRow(
+                        label(url),
+                        got.status,
+                        outcome,
+                        discovered.size,
+                        System.currentTimeMillis() - startedAt,
+                        got.error,
+                    )
+                    println(
+                        "SOURCE_LIST ${row.label} http=${row.http ?: "error"} " +
+                            "outcome=${row.outcome} discovered=${row.discovered} " +
+                            "elapsed_ms=${row.millis} error=${row.error.orEmpty()}"
+                    )
+                    SourceListFetch(row, discovered)
                 }
             }
-        }.awaitAll().flatten()
+        }.awaitAll()
+
+        val sourceListRows = listResults.map { it.row }
+        val dynamic = listResults.flatMap { it.urls }
+        val uniqueDynamicSources = dynamic.distinct().size
         val sources = (direct + dynamic).distinct()
+        println(
+            "SOURCE_DISCOVERY direct=${direct.size} list_urls=${listUrls.size} " +
+                "dynamic_urls=${dynamic.size} unique_dynamic_urls=${uniqueDynamicSources} " +
+                "unique_sources=${sources.size}"
+        )
         assertTrue(sources.isNotEmpty(), "No public subscription source configured")
 
         val rows = sources.map { source ->
@@ -106,9 +156,32 @@ class LiveQualityTest {
         println("TCP_SAMPLE tested=${tcpSample.size} passed=${tcpOk.size}")
 
         val verified = MihomoProxyProbe.probe(tcpOk, 30)
-        writeArtifact(rows, nodes.size, tcpSample.size, tcpOk.size, verified)
+        writeArtifact(
+            rows,
+            sourceListRows,
+            uniqueDynamicSources,
+            nodes.size,
+            tcpSample.size,
+            tcpOk.size,
+            verified,
+        )
         assertTrue(nodes.isNotEmpty(), "No nodes parsed from configured sources")
         assertTrue(verified.isNotEmpty(), "No tested node passed Mihomo handshake plus HTTPS request")
+    }
+
+    private fun expandDateTokens(value: String): String {
+        val date = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+        val yyyy = date.format(DateTimeFormatter.ofPattern("yyyy"))
+        val mm = date.format(DateTimeFormatter.ofPattern("MM"))
+        val m = date.monthValue.toString()
+        val dd = date.format(DateTimeFormatter.ofPattern("dd"))
+        val d = date.dayOfMonth.toString()
+        return value
+            .replace("{YYYY}", yyyy)
+            .replace("{MM}", mm)
+            .replace("{M}", m)
+            .replace("{DD}", dd)
+            .replace("{D}", d)
     }
 
     private fun fetch(url: String): Fetch =
@@ -134,12 +207,26 @@ class LiveQualityTest {
 
     private fun writeArtifact(
         rows: List<Row>,
+        sourceLists: List<SourceListRow>,
+        uniqueDynamicSources: Int,
         unique: Int,
         tcpTested: Int,
         tcpPassed: Int,
         verified: List<Sub>,
     ) {
         val dir = File("build/reports/subscription-diagnostics").apply { mkdirs() }
+        val listCsv = buildString {
+            appendLine("source_list_id,http_status,outcome,discovered_urls,elapsed_ms,error_type")
+            sourceLists.sortedBy { it.label }.forEach { r ->
+                appendLine(
+                    listOf(r.label, r.http?.toString().orEmpty(), r.outcome,
+                        r.discovered.toString(), r.millis.toString(), r.error.orEmpty())
+                        .joinToString(",") { csv(it) }
+                )
+            }
+        }
+        File(dir, "source-lists.csv").writeText(listCsv)
+
         val csv = buildString {
             appendLine("source_id,http_status,outcome,format,entries,nodes,elapsed_ms,error_type")
             rows.sortedBy { it.label }.forEach { r ->
@@ -154,14 +241,22 @@ class LiveQualityTest {
         val summary = buildString {
             appendLine("# Node quality report")
             appendLine()
-            appendLine("- Sources checked: ${rows.size}")
+            appendLine("- Source lists checked: ${sourceLists.size}")
+            appendLine("- Source lists yielding URLs: ${sourceLists.count { it.discovered > 0 }}")
+            appendLine("- Unique URLs discovered from source lists: ${uniqueDynamicSources}")
+            appendLine("- Subscription sources checked: ${rows.size}")
             appendLine("- Sources yielding nodes: ${rows.count { it.count > 0 }}")
             appendLine("- Unique parsed nodes: ${unique}")
             appendLine("- TCP sample: ${tcpPassed} / ${tcpTested}")
             appendLine("- Mihomo protocol + HTTPS verified: ${verified.size}")
             appendLine("- Verified proxies are ranked by response latency, then download throughput.")
             appendLine()
-            appendLine("## Source outcome counts")
+            appendLine("## Source-list outcome counts")
+            sourceLists.groupingBy { it.outcome }.eachCount().toSortedMap().forEach { (k, v) ->
+                appendLine("- ${k}: ${v}")
+            }
+            appendLine()
+            appendLine("## Subscription-source outcome counts")
             rows.groupingBy { it.outcome }.eachCount().toSortedMap().forEach { (k, v) ->
                 appendLine("- ${k}: ${v}")
             }
