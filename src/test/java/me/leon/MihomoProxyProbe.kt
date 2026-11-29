@@ -27,6 +27,7 @@ object MihomoProxyProbe {
         val latencyMs: Long,
         val downloadMbps: Double?,
         val errorType: String = "",
+        val errorDetail: String = "",
     )
 
     private data class VerifiedProxy(
@@ -42,6 +43,7 @@ object MihomoProxyProbe {
         val latencyMs: Long? = null,
         val downloadMbps: Double? = null,
         val errorType: String = "",
+        val errorDetail: String = "",
         val elapsedMs: Long = 0,
     )
     private const val MIXED_PORT = 17890
@@ -357,6 +359,7 @@ object MihomoProxyProbe {
         val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
         var latencyMs = Long.MAX_VALUE
         var requestErrorType = ""
+        var requestErrorDetail = ""
         val status = runCatching {
             val connection = URL(TEST_URL).openConnection(proxy) as HttpURLConnection
             connection.connectTimeout = 5000
@@ -376,11 +379,17 @@ object MihomoProxyProbe {
             }
         }.getOrElse { error ->
             requestErrorType = error.javaClass.simpleName
+            requestErrorDetail = generateSequence(error as Throwable?) { it.cause }
+                .take(4)
+                .joinToString(" <- ") { cause ->
+                    "${cause.javaClass.simpleName}:${cause.message.orEmpty().replace(Regex("[\\r\\n]+"), " ")}"
+                }
+                .take(300)
             -1
         }
 
         val speed = if (status in 200..299) measureDownloadMbps(proxy) else null
-        return RequestMetrics(status, latencyMs, speed, requestErrorType)
+        return RequestMetrics(status, latencyMs, speed, requestErrorType, requestErrorDetail)
     }
 
     /**
@@ -415,7 +424,7 @@ object MihomoProxyProbe {
     private fun writeProbeChecks(checks: List<ProbeCheck>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
         val csv = buildString {
-            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,elapsed_ms")
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms")
             checks.forEach { check ->
                 appendLine(listOf(
                     check.protocol,
@@ -424,6 +433,7 @@ object MihomoProxyProbe {
                     check.latencyMs?.toString().orEmpty(),
                     check.downloadMbps?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty(),
                     check.errorType,
+                    check.errorDetail,
                     check.elapsedMs.toString(),
                 ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
             }
