@@ -207,17 +207,15 @@ object Parser {
                     .split("\r\n|\n".toRegex())
                     .asSequence()
                     .filter { it.isNotEmpty() && it.contains("://") }
-                    .map {
-                        println(it)
-                        parse(it.replace("/#", "#").trim())
+                    .map { line ->
+                        parse(line.replace("/#", "#").trim())
                     }
                     .filterNot { it is NoSub }
                     .fold(linkedSetOf()) { acc, sub -> acc.also { acc.add(sub) } }
             }
         }
             .getOrElse {
-                it.printStackTrace()
-                println("failed______ ${safeSourceLabel(url)} ${it.message}")
+                println("failed______ ${safeSourceLabel(url)} (${it.javaClass.simpleName})")
                 linkedSetOf()
             }
     }
