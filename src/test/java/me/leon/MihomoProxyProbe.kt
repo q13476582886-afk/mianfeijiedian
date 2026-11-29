@@ -33,6 +33,16 @@ object MihomoProxyProbe {
         val latencyMs: Long,
         val downloadMbps: Double?,
     )
+
+    private data class ProbeCheck(
+        val protocol: String,
+        val result: String,
+        val httpStatus: Int? = null,
+        val latencyMs: Long? = null,
+        val downloadMbps: Double? = null,
+        val errorType: String = "",
+        val elapsedMs: Long = 0,
+    )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
 
@@ -44,13 +54,16 @@ object MihomoProxyProbe {
 
         val candidates = balancedCandidates(nodes, maxCandidates)
         val passed = mutableListOf<VerifiedProxy>()
+        val checks = mutableListOf<ProbeCheck>()
         var tested = 0
         var coreStartFailures = 0
 
         candidates.forEach { node ->
             val proxy = proxyMap(node, "candidate")
             if (proxy == null) {
-                println("PROXY_CHECK protocol=${protocolName(node)} result=unsupported")
+                val protocol = protocolName(node)
+                checks.add(ProbeCheck(protocol, "unsupported"))
+                println("PROXY_CHECK protocol=$protocol result=unsupported")
                 return@forEach
             }
 
@@ -73,11 +86,17 @@ object MihomoProxyProbe {
 
                 if (!waitForController(process)) {
                     coreStartFailures++
+                    checks.add(ProbeCheck(protocolName(node), "core_start_failed",
+                        errorType = "controller_not_ready",
+                        elapsedMs = System.currentTimeMillis() - startedAt))
                     println("PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed")
                     return@forEach
                 }
 
                 if (!selectProxy()) {
+                    checks.add(ProbeCheck(protocolName(node), "selector_failed",
+                        errorType = "controller_selector_rejected",
+                        elapsedMs = System.currentTimeMillis() - startedAt))
                     println("PROXY_CHECK protocol=${protocolName(node)} result=selector_failed")
                     return@forEach
                 }
@@ -87,6 +106,14 @@ object MihomoProxyProbe {
                 if (success) {
                     passed.add(VerifiedProxy(node, metrics.latencyMs, metrics.downloadMbps))
                 }
+                checks.add(ProbeCheck(
+                    protocolName(node),
+                    if (success) "pass" else "request_failed",
+                    metrics.status,
+                    metrics.latencyMs.takeIf { it != Long.MAX_VALUE },
+                    metrics.downloadMbps,
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                ))
                 val speed = metrics.downloadMbps
                     ?.let { String.format(java.util.Locale.US, "%.2f", it) }
                     ?: "n/a"
@@ -97,6 +124,9 @@ object MihomoProxyProbe {
                         "download_mbps=$speed process_elapsed_ms=${System.currentTimeMillis() - startedAt}"
                 )
             } catch (error: Exception) {
+                checks.add(ProbeCheck(protocolName(node), "error",
+                    errorType = error.javaClass.simpleName,
+                    elapsedMs = System.currentTimeMillis() - startedAt))
                 println(
                     "PROXY_CHECK protocol=${protocolName(node)} " +
                         "result=error error_type=${error.javaClass.simpleName}"
@@ -118,6 +148,7 @@ object MihomoProxyProbe {
                 .thenByDescending { it.downloadMbps ?: -1.0 }
         )
         writeProbeMetrics(ranked)
+        writeProbeChecks(checks)
         println(
             "MIHOMO_PROBE_SUMMARY candidates=${candidates.size} tested=${tested} " +
                 "passed=${ranked.size} core_start_failures=${coreStartFailures} " +
@@ -374,6 +405,25 @@ object MihomoProxyProbe {
                 connection.disconnect()
             }
         }.getOrNull()
+
+    private fun writeProbeChecks(checks: List<ProbeCheck>) {
+        val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
+        val csv = buildString {
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,elapsed_ms")
+            checks.forEach { check ->
+                appendLine(listOf(
+                    check.protocol,
+                    check.result,
+                    check.httpStatus?.toString().orEmpty(),
+                    check.latencyMs?.toString().orEmpty(),
+                    check.downloadMbps?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty(),
+                    check.errorType,
+                    check.elapsedMs.toString(),
+                ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
+            }
+        }
+        File(directory, "probe-checks.csv").writeText(csv)
+    }
 
     private fun writeProbeMetrics(results: List<VerifiedProxy>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
