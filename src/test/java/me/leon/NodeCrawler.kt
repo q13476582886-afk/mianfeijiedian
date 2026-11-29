@@ -150,7 +150,7 @@ class NodeCrawler {
 
         val failedSources = sourceResults.filter { it.nodes.isEmpty() }.map { sourceLabel(it.source) }
         println(
-            "无有效节点的来源（可能失效、超时或格式不兼容）:\\n" +
+            "无有效节点的来源（可能失效、超时或格式不兼容）：\n" +
                 failedSources.joinToString(System.lineSeparator())
         )
     }
