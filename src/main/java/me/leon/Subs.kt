@@ -219,6 +219,43 @@ data class Hysteria2(val uuid: String = "", val server: String = "", val port: S
         }
 }
 
+private fun String.canonicalQueryKey(): String =
+    trimStart('?')
+        .split("&")
+        .filter { it.isNotBlank() }
+        .map { part ->
+            val key = part.substringBefore("=")
+            val value = part.substringAfter("=", "")
+            key to value
+        }
+        .sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
+        .joinToString("&") { it.first + "=" + it.second }
+
+/**
+ * Connection identity excludes remarks, display names, and country labels.
+ * Query parameter order is normalized so copies from different feeds collapse.
+ */
+fun Sub.connectionKey(): String =
+    when (this) {
+        is V2ray -> listOf(
+            "vmess", add.lowercase(), port, id, aid, scy, net, host, path, tls, sni, v, type
+        ).joinToString("\u001f")
+        is SS -> listOf("ss", method, pwd, server.lowercase(), port).joinToString("\u001f")
+        is SSR -> listOf(
+            "ssr", server.lowercase(), port, protocol, method, obfs, password, obfs_param, protocol_param
+        ).joinToString("\u001f")
+        is Trojan -> listOf(
+            "trojan", password, server.lowercase(), port, query.canonicalQueryKey()
+        ).joinToString("\u001f")
+        is Vless -> listOf(
+            "vless", uuid, server.lowercase(), port, query.canonicalQueryKey()
+        ).joinToString("\u001f")
+        is Hysteria2 -> listOf(
+            "hysteria2", uuid, server.lowercase(), port, query.canonicalQueryKey()
+        ).joinToString("\u001f")
+        is NoSub -> "none"
+    }
+
 fun Sub.methodUnSupported(): Boolean =
     runCatching {
         this is SSR && (method in SSR_unSupportMethod || protocol in SSR_unSupportProtocol) ||
