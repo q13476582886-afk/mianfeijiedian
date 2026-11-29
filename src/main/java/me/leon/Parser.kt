@@ -4,11 +4,19 @@ import me.leon.support.*
 
 private const val UUID_LENGTH = 36
 
+data class SubscriptionParseReport(
+    val nodes: LinkedHashSet<Sub>,
+    val format: String,
+    val status: String,
+    val entryCount: Int,
+    val errorType: String? = null,
+)
+
 object Parser {
     private val REG_SCHEMA_HASH = "(\\w+)://([^ #]+)(?:#([^#]+)?)?".toRegex()
     private val REG_SS = "([^:]+):([^@]+)@([^:]+):(\\d{1,5})/?".toRegex()
     private val REG_SSR_PARAM = "([^/]+)/\\?(.+)".toRegex()
-    private val REG_TROJAN = "([^@]+)@([^:]+):(\\d{1,5})/?(?:\\?(.+))?".toRegex()
+    private val REG_TROJAN = "([^@]+)@(.+):(\\d{1,5})/?(?:\\?(.+))?".toRegex()
 
     var debug = false
 
@@ -34,13 +42,13 @@ object Parser {
                     .b64SafeDecode()
                     .also { "parseV2ray base64 decode: ".debug(it) }
                     .fromJson<V2ray>()
-                    .takeIf { it.id.length == UUID_LENGTH && !it.add.contains("baidu.com") }
+                    .takeIf { node -> runCatching { node.id.length == UUID_LENGTH && !node.add.contains("baidu.com") }.getOrDefault(false) }
             }
                 ?: NoSub
         }
             .getOrElse {
                 "parseV2ray err".debug(uri)
-                println("parseV2ray error ${it.stackTrace}")
+                println("VMess entry rejected (${D}{it.javaClass.simpleName})")
                 NoSub
             }
 
@@ -163,61 +171,112 @@ object Parser {
         return NoSub
     }
 
-    private fun parseFromFileSub(path: String): LinkedHashSet<Sub> {
-        "parseFromSub Local".debug(path)
-        val data = path.readText().b64SafeDecode()
-        return if (data.contains("proxies:")) {
-            data.parseYaml<Clash>().proxies.asSequence().map(Node::toNode).fold(linkedSetOf()) { acc,
-                                                                                                 sub ->
-                acc.also { acc.add(sub) }
-            }
-        } else {
-            data
-                //                .also { println(it) }
-                .split("\r\n|\n".toRegex())
-                .asSequence()
-                .filter { it.isNotEmpty() }
-                .map { it to parse(it) }
-                .filterNot { it.second is NoSub }
-                .fold(linkedSetOf()) { acc, sub ->
-                    acc.add(sub.second)
-                    acc
+    /**
+     * Parse URI-list, Base64 subscription, and Clash YAML bodies with explicit
+     * status information so source failures can be diagnosed separately.
+     */
+    fun parseSubscriptionContent(rawContent: String): SubscriptionParseReport {
+        val raw = rawContent.trim().removePrefix("\uFEFF").trim()
+        if (raw.isEmpty()) return SubscriptionParseReport(linkedSetOf(), "unknown", "empty_body", 0)
+
+        val (data, encoding) = decodeSubscriptionContent(raw)
+        if (encoding == "base64_invalid") {
+            return SubscriptionParseReport(linkedSetOf(), "base64", "invalid_base64", 0, "Base64DecodeException")
+        }
+        if (data.isBlank()) {
+            return SubscriptionParseReport(linkedSetOf(), encoding, "empty_decoded_body", 0)
+        }
+
+        val yamlLike = Regex("(?m)^\\s*proxies\\s*:").containsMatchIn(data)
+        if (yamlLike) {
+            return runCatching {
+                val clash = data
+                    .replace("\\[[^\\"]+?]".toRegex(), "")
+                    .parseYaml<Clash>() as? Clash
+                    ?: return@runCatching SubscriptionParseReport(
+                        linkedSetOf(), "clash-yaml", "yaml_root_invalid", 0, "NullYamlRoot"
+                    )
+                // SnakeYAML may assign null when the upstream YAML says proxies: null.
+                val rows = clash.proxies.orEmpty()
+                val nodes = linkedSetOf<Sub>()
+                rows.forEach { row ->
+                    val parsed = runCatching { row.toNode() }.getOrNull()
+                    if (parsed != null && parsed !is NoSub) nodes.add(parsed)
                 }
+                val status = when {
+                    nodes.isNotEmpty() -> "parsed"
+                    rows.isEmpty() -> "yaml_empty"
+                    else -> "yaml_no_supported_nodes"
+                }
+                SubscriptionParseReport(nodes, "clash-yaml", status, rows.size)
+            }.getOrElse {
+                SubscriptionParseReport(
+                    linkedSetOf(), "clash-yaml", "yaml_parse_error", 0, it.javaClass.simpleName
+                )
+            }
+        }
+
+        val entries = data.lineSequence()
+            .map { it.trim().removePrefix("\uFEFF") }
+            .filter { it.contains("://") }
+            .toList()
+        val supported = setOf("vmess", "vless", "trojan", "ss", "ssr", "hysteria2")
+        val supportedEntries = entries.filter { it.substringBefore("://").lowercase() in supported }
+        val nodes = linkedSetOf<Sub>()
+        supportedEntries.forEach { line ->
+            val parsed = runCatching { parse(line.replace("/#", "#")) }.getOrNull()
+            if (parsed != null && parsed !is NoSub) nodes.add(parsed)
+        }
+        val status = when {
+            nodes.isNotEmpty() -> "parsed"
+            supportedEntries.isNotEmpty() -> "recognized_but_unparsed"
+            entries.isNotEmpty() -> "unsupported_protocols"
+            else -> "unsupported_format"
+        }
+        return SubscriptionParseReport(
+            nodes = nodes,
+            format = if (entries.isEmpty()) encoding else "uri-list",
+            status = status,
+            entryCount = entries.size,
+        )
+    }
+
+    private fun decodeSubscriptionContent(raw: String): Pair<String, String> {
+        if (raw.contains("://") || Regex("(?m)^\\s*proxies\\s*:").containsMatchIn(raw)) {
+            return raw to "plain"
+        }
+        val compact = raw.filterNot { it.isWhitespace() }
+        if (compact.length < 16 || !compact.matches(Regex("^[A-Za-z0-9+/=_-]+$"))) {
+            return raw to "plain"
+        }
+        return runCatching {
+            val urlSafe = compact.contains('-') || compact.contains('_')
+            val normalized = compact.replace('-', '+').replace('_', '/')
+            val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+            val bytes = java.util.Base64.getDecoder().decode(padded)
+            String(bytes, java.nio.charset.StandardCharsets.UTF_8) to if (urlSafe) "base64url" else "base64"
+        }.getOrElse {
+            raw to "base64_invalid"
         }
     }
 
+    private fun parseFromFileSub(path: String): LinkedHashSet<Sub> =
+        parseSubscriptionContent(path.readText()).nodes
+
     private fun parseFromNetwork(url: String): LinkedHashSet<Sub> {
-        "parseFromNetwork".debug(url)
-        val data = url.readFromNet().b64SafeDecode()
-        return runCatching {
-            if (data.contains("proxies:"))
-            // 移除yaml中的标签
-            {
-                data
-                    .replace("\\[[^\"]+?]".toRegex(), "")
-                    .parseYaml<Clash>()
-                    .proxies
-                    .asSequence()
-                    .map(Node::toNode)
-                    .filterNot { it is NoSub }
-                    .fold(linkedSetOf<Sub>()) { acc, sub -> acc.also { acc.add(sub) } }
-            } else {
-                data
-                    .also { "parseFromNetwork".debug(it) }
-                    .split("\r\n|\n".toRegex())
-                    .asSequence()
-                    .filter { it.isNotEmpty() && it.contains("://") }
-                    .map { line ->
-                        parse(line.replace("/#", "#").trim())
-                    }
-                    .filterNot { it is NoSub }
-                    .fold(linkedSetOf()) { acc, sub -> acc.also { acc.add(sub) } }
-            }
+        val body = runCatching { url.readFromNet() }.getOrElse {
+            println("Subscription fetch failed: ${safeSourceLabel(url)} (${it.javaClass.simpleName})")
+            return linkedSetOf()
         }
-            .getOrElse {
-                println("failed______ ${safeSourceLabel(url)} (${it.javaClass.simpleName})")
-                linkedSetOf()
-            }
+        val report = parseSubscriptionContent(body)
+        if (report.nodes.isEmpty() && report.status != "empty_body") {
+            println(
+                "Subscription parse: ${safeSourceLabel(url)} status=${report.status} " +
+                    "format=${report.format} entries=${report.entryCount} " +
+                    "error=${report.errorType.orEmpty()}"
+            )
+        }
+        return report.nodes
     }
 
     fun parseFromSub(uri: String) =
@@ -229,11 +288,10 @@ object Parser {
         }
 
     private fun safeSourceLabel(url: String): String =
-        runCatching {
-            java.net.URI(url).let { "${it.host.orEmpty()}${it.path.orEmpty()}" }
-        }
-            .getOrDefault("unrecognized-source")
-            .take(140)
+        runCatching { java.net.URI(url).host.orEmpty() }
+            .getOrDefault("source")
+            .ifBlank { "source" }
+            .take(80)
 
     fun String.debug(extra: String = "") {
         if (debug) println("$this $extra")
