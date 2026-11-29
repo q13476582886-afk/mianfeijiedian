@@ -116,6 +116,7 @@ object MihomoProxyProbe {
                     metrics.latencyMs.takeIf { it != Long.MAX_VALUE },
                     metrics.downloadMbps,
                     metrics.errorType,
+                    metrics.errorDetail,
                     elapsedMs = System.currentTimeMillis() - startedAt,
                 ))
                 val speed = metrics.downloadMbps
