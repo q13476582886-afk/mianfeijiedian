@@ -72,4 +72,42 @@ class ParserUnitTest {
     fun rejectsUnknownProtocol() {
         assertInstanceOf(NoSub::class.java, Parser.parse("unknown://example.com:1234"))
     }
+
+    @Test
+    fun rejectsVmessJsonWithNullIdWithoutThrowing() {
+        val json = "{\"v\":\"2\",\"ps\":\"bad\",\"add\":\"node.example\",\"port\":\"443\",\"id\":null}"
+        assertInstanceOf(NoSub::class.java, Parser.parse("vmess://${json.b64Encode()}"))
+    }
+
+    @Test
+    fun parsesBase64SubscriptionAndReportsParsedNodes() {
+        val plain = "vless://21f181f3-2f66-47a8-b4d5-7aef046cc087@node.example:443?security=tls#base64"
+        val report = Parser.parseSubscriptionContent(plain.b64Encode())
+        assertEquals("base64", report.format)
+        assertEquals("parsed", report.status)
+        assertEquals(1, report.nodes.size)
+    }
+
+    @Test
+    fun parsesVlessIpv6Uri() {
+        val uri = "vless://21f181f3-2f66-47a8-b4d5-7aef046cc087@[2001:db8::1]:443?security=tls#ipv6"
+        val node = assertInstanceOf(Vless::class.java, Parser.parse(uri))
+        assertEquals("2001:db8::1", node.server)
+        assertEquals("443", node.port)
+    }
+
+    @Test
+    fun classifiesEmptyClashYamlWithoutThrowing() {
+        val report = Parser.parseSubscriptionContent("proxies: null\n")
+        assertEquals("clash-yaml", report.format)
+        assertEquals("yaml_empty", report.status)
+        assertTrue(report.nodes.isEmpty())
+    }
+
+    @Test
+    fun classifiesUnsupportedProtocol() {
+        val report = Parser.parseSubscriptionContent("anytls://secret@example.com:443\n")
+        assertEquals("unsupported_protocols", report.status)
+        assertTrue(report.nodes.isEmpty())
+    }
 }
