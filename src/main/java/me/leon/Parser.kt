@@ -268,18 +268,31 @@ object Parser {
             if (node is NoSub) {
                 false
             } else {
+                // Gson/SnakeYAML can inject null into Kotlin non-null data-class
+                // constructor fields. Force hashCode and every field used later
+                // while still inside this guard, before adding to a LinkedHashSet.
+                node.hashCode()
                 val server = node.SERVER
                 val port = node.serverPort
-                server.isNotBlank() && port in 1..65535 &&
+                val validConfigFields =
                     when (node) {
-                        is V2ray -> node.id.isNotBlank()
-                        is SS -> node.method.isNotBlank() && node.pwd.isNotBlank()
-                        is SSR -> node.method.isNotBlank() && node.protocol.isNotBlank() && node.password.isNotBlank()
-                        is Trojan -> node.password.isNotBlank()
-                        is Vless -> node.uuid.isNotBlank()
-                        is Hysteria2 -> node.uuid.isNotBlank()
+                        is V2ray -> {
+                            node.aid.length >= 0 && node.scy.length >= 0 && node.net.length >= 0 &&
+                                node.ps.length >= 0 && node.host.length >= 0 && node.path.length >= 0 &&
+                                node.tls.length >= 0 && node.sni.length >= 0 && node.type.length >= 0
+                        }
+                        is SS -> node.method.isNotBlank() && node.pwd.isNotBlank() && node.remark.length >= 0
+                        is SSR -> {
+                            node.method.isNotBlank() && node.protocol.isNotBlank() && node.password.isNotBlank() &&
+                                node.obfs.length >= 0 && node.obfs_param.length >= 0 &&
+                                node.protocol_param.length >= 0 && node.remarks.length >= 0 && node.group.length >= 0
+                        }
+                        is Trojan -> node.password.isNotBlank() && node.query.length >= 0 && node.remark.length >= 0
+                        is Vless -> node.uuid.isNotBlank() && node.query.length >= 0 && node.remark.length >= 0
+                        is Hysteria2 -> node.uuid.isNotBlank() && node.query.length >= 0 && node.remark.length >= 0
                         else -> false
                     }
+                server.isNotBlank() && port in 1..65535 && validConfigFields
             }
         }.getOrDefault(false)
 
