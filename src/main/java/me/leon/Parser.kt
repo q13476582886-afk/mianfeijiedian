@@ -191,7 +191,7 @@ object Parser {
         if (yamlLike) {
             return runCatching {
                 val clash = data
-                    .replace("\\[[^\\"]+?]".toRegex(), "")
+                    .replace(Regex("""\[[^"]+?]"""), "")
                     .parseYaml<Clash>() as? Clash
                     ?: return@runCatching SubscriptionParseReport(
                         linkedSetOf(), "clash-yaml", "yaml_root_invalid", 0, "NullYamlRoot"
