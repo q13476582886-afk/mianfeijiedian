@@ -1,4 +1,4 @@
-# 爬虫自动抓取免费的clash/v2ray节点订阅，每天自动更新。
+# 多来源公开订阅采集与节点整理工具（Fork 维护版）
 
 🕙更新时间：2026年11月29日 10:36:01
 
@@ -7,14 +7,16 @@
 v2ray订阅链接：
 
 ```
-https://raw.githubusercontent.com/danmaifu/mianfeijiedian/main/feed/v2ray-20261129.txt
+https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/v2ray-20261129.txt
 ```
 
 clash订阅链接：
 
 ```
-https://raw.githubusercontent.com/danmaifu/mianfeijiedian/main/feed/clash-20261129.yaml
+https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/clash-20261129.yaml
 ```
+> 当前 `feed/` 中的订阅文件是 Fork 时复制的上游快照（2026-11-29），并不代表新增来源已经重新抓取。此 Fork 已扩充来源配置和抓取统计，但尚未配置 GitHub Actions 定时运行及自动发布；请不要把旧快照误认为刚刚测速的结果。
+
 ## 抓取来源
 
 订阅源由 `sub/pool/subs` 维护；动态订阅源列表由 `sub/pool/sublists` 维护。当前在原有来源基础上增加了以下公开上游：
