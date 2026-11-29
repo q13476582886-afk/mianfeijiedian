@@ -85,7 +85,7 @@ class LiveQualityTest {
             }
         }.awaitAll()
 
-        val nodes = rows.flatMap { it.nodes }.distinct()
+        val nodes = rows.flatMap { it.nodes }.distinctBy { it.connectionKey() }
         val counts = rows.groupingBy { it.outcome }.eachCount().toSortedMap()
         println(
             "SUMMARY sources=${sources.size} parsed_sources=${rows.count { it.count > 0 }} " +
@@ -105,7 +105,7 @@ class LiveQualityTest {
         val tcpOk = tcpSample.zip(checks).filter { it.second }.map { it.first }
         println("TCP_SAMPLE tested=${tcpSample.size} passed=${tcpOk.size}")
 
-        val verified = MihomoProxyProbe.probe(tcpOk, 18)
+        val verified = MihomoProxyProbe.probe(tcpOk, 30)
         writeArtifact(rows, nodes.size, tcpSample.size, tcpOk.size, verified)
         assertTrue(nodes.isNotEmpty(), "No nodes parsed from configured sources")
         assertTrue(verified.isNotEmpty(), "No tested node passed Mihomo handshake plus HTTPS request")
@@ -159,6 +159,7 @@ class LiveQualityTest {
             appendLine("- Unique parsed nodes: ${unique}")
             appendLine("- TCP sample: ${tcpPassed} / ${tcpTested}")
             appendLine("- Mihomo protocol + HTTPS verified: ${verified.size}")
+            appendLine("- Verified proxies are ranked by response latency, then download throughput.")
             appendLine()
             appendLine("## Source outcome counts")
             rows.groupingBy { it.outcome }.eachCount().toSortedMap().forEach { (k, v) ->
