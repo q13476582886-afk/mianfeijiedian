@@ -19,7 +19,20 @@ import org.yaml.snakeyaml.Yaml
  */
 object MihomoProxyProbe {
     private const val TEST_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+    private const val SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
     private const val API_SECRET = "mianfeijiedian-ci-probe"
+
+    private data class RequestMetrics(
+        val status: Int,
+        val latencyMs: Long,
+        val downloadMbps: Double?,
+    )
+
+    private data class VerifiedProxy(
+        val node: Sub,
+        val latencyMs: Long,
+        val downloadMbps: Double?,
+    )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
 
@@ -30,7 +43,7 @@ object MihomoProxyProbe {
         require(binary.isFile && binary.canExecute()) { "Mihomo executable is missing or not executable" }
 
         val candidates = balancedCandidates(nodes, maxCandidates)
-        val passed = mutableListOf<Sub>()
+        val passed = mutableListOf<VerifiedProxy>()
         var tested = 0
         var coreStartFailures = 0
 
@@ -69,13 +82,19 @@ object MihomoProxyProbe {
                     return@forEach
                 }
 
-                val status = requestThroughProxy()
-                val success = status in 200..299
-                if (success) passed.add(node)
+                val metrics = requestThroughProxy()
+                val success = metrics.status in 200..299
+                if (success) {
+                    passed.add(VerifiedProxy(node, metrics.latencyMs, metrics.downloadMbps))
+                }
+                val speed = metrics.downloadMbps
+                    ?.let { String.format(java.util.Locale.US, "%.2f", it) }
+                    ?: "n/a"
                 println(
                     "PROXY_CHECK protocol=${protocolName(node)} " +
                         "result=${if (success) "pass" else "request_failed"} " +
-                        "http_status=${status} elapsed_ms=${System.currentTimeMillis() - startedAt}"
+                        "http_status=${metrics.status} latency_ms=${metrics.latencyMs} " +
+                        "download_mbps=$speed process_elapsed_ms=${System.currentTimeMillis() - startedAt}"
                 )
             } catch (error: Exception) {
                 println(
@@ -94,11 +113,17 @@ object MihomoProxyProbe {
             }
         }
 
+        val ranked = passed.sortedWith(
+            compareBy<VerifiedProxy> { it.latencyMs }
+                .thenByDescending { it.downloadMbps ?: -1.0 }
+        )
+        writeProbeMetrics(ranked)
         println(
             "MIHOMO_PROBE_SUMMARY candidates=${candidates.size} tested=${tested} " +
-                "passed=${passed.size} core_start_failures=${coreStartFailures}"
+                "passed=${ranked.size} core_start_failures=${coreStartFailures} " +
+                "fastest_latency_ms=${ranked.firstOrNull()?.latencyMs ?: -1}"
         )
-        return passed
+        return ranked.map { it.node }
     }
 
     fun clashSubscriptionYaml(nodes: List<Sub>): String {
@@ -295,18 +320,74 @@ object MihomoProxyProbe {
             code in 200..299
         }.getOrDefault(false)
 
-    private fun requestThroughProxy(): Int =
-        runCatching {
-            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
+    private fun requestThroughProxy(): RequestMetrics {
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
+        var latencyMs = Long.MAX_VALUE
+        val status = runCatching {
             val connection = URL(TEST_URL).openConnection(proxy) as HttpURLConnection
             connection.connectTimeout = 5000
             connection.readTimeout = 8000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("User-Agent", "mianfeijiedian-proxy-check/1.0")
-            val status = connection.responseCode
-            connection.disconnect()
-            status
+            try {
+                val started = System.nanoTime()
+                val code = connection.responseCode
+                latencyMs = (System.nanoTime() - started) / 1_000_000
+                if (code in 200..299) {
+                    connection.inputStream.use { it.readBytes() }
+                }
+                code
+            } finally {
+                connection.disconnect()
+            }
         }.getOrDefault(-1)
+
+        val speed = if (status in 200..299) measureDownloadMbps(proxy) else null
+        return RequestMetrics(status, latencyMs, speed)
+    }
+
+    /**
+     * Measures a separate 256 KiB HTTPS download. A speed-test failure does not
+     * invalidate a proxy that already passed the protocol and HTTPS request check.
+     */
+    private fun measureDownloadMbps(proxy: Proxy): Double? =
+        runCatching {
+            val connection = URL(SPEED_URL).openConnection(proxy) as HttpURLConnection
+            connection.connectTimeout = 5000
+            connection.readTimeout = 12000
+            connection.instanceFollowRedirects = false
+            try {
+                val started = System.nanoTime()
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    null
+                } else {
+                    val bytes = connection.inputStream.use { it.readBytes().size }
+                    val seconds = (System.nanoTime() - started) / 1_000_000_000.0
+                    if (bytes > 0 && seconds > 0.0) {
+                        bytes * 8.0 / seconds / 1_000_000.0
+                    } else {
+                        null
+                    }
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+
+    private fun writeProbeMetrics(results: List<VerifiedProxy>) {
+        val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
+        val csv = buildString {
+            appendLine("protocol,response_latency_ms,download_mbps")
+            results.forEach { result ->
+                val speed = result.downloadMbps
+                    ?.let { String.format(java.util.Locale.US, "%.2f", it) }
+                    .orEmpty()
+                appendLine(protocolName(result.node) + "," + result.latencyMs + "," + speed)
+            }
+        }
+        File(directory, "proxy-metrics.csv").writeText(csv)
+    }
 
     private fun balancedCandidates(nodes: List<Sub>, limit: Int): List<Sub> {
         val groups = nodes.filterNot { it is NoSub || it.methodUnSupported() }
