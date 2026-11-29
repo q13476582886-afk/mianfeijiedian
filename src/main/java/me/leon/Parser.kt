@@ -235,7 +235,7 @@ object Parser {
         }
         return SubscriptionParseReport(
             nodes = nodes,
-            format = if (entries.isEmpty()) encoding else "uri-list",
+            format = if (encoding.startsWith("base64")) encoding else if (entries.isEmpty()) encoding else "uri-list",
             status = status,
             entryCount = entries.size,
         )
