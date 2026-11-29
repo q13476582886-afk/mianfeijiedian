@@ -89,10 +89,15 @@ object MihomoProxyProbe {
 
                 if (!waitForController(process)) {
                     coreStartFailures++
+                    val startupDetail = readMihomoErrorLog(processLog)
                     checks.add(ProbeCheck(protocolName(node), "core_start_failed",
                         errorType = "controller_not_ready",
+                        errorDetail = startupDetail,
                         elapsedMs = System.currentTimeMillis() - startedAt))
-                    println("PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed")
+                    println(
+                        "PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed " +
+                            "error_detail=${startupDetail.take(180)}"
+                    )
                     return@forEach
                 }
 
@@ -320,6 +325,18 @@ object MihomoProxyProbe {
             query["allowInsecure"]?.equals("true", ignoreCase = true) == true ||
             query["insecure"] == "1" ||
             query["insecure"]?.equals("true", ignoreCase = true) == true
+
+    private fun readMihomoErrorLog(logFile: File): String =
+        if (!logFile.isFile) {
+            ""
+        } else {
+            logFile.readLines()
+                .filter { it.isNotBlank() }
+                .takeLast(5)
+                .joinToString(" | ")
+                .replace(Regex("[\\r\\n]+"), " ")
+                .take(500)
+        }
 
     private fun waitForController(process: Process): Boolean {
         repeat(40) {
