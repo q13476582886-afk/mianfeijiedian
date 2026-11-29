@@ -22,7 +22,7 @@ fun String.b64SafeDecode() =
                 }
             }
             .getOrElse {
-                println("Base64 decode failed (${D}{it.javaClass.simpleName})")
+                println("Base64 decode failed (" + it.javaClass.simpleName + ")")
                 ""
             }
     }
