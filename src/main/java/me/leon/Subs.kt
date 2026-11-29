@@ -219,10 +219,12 @@ data class Hysteria2(val uuid: String = "", val server: String = "", val port: S
         }
 }
 
-fun Sub.methodUnSupported() =
-    this is SSR && (method in SSR_unSupportMethod || protocol in SSR_unSupportProtocol) ||
+fun Sub.methodUnSupported(): Boolean =
+    runCatching {
+        this is SSR && (method in SSR_unSupportMethod || protocol in SSR_unSupportProtocol) ||
             this is SS && method in SS_unSupportCipher ||
             this is V2ray && net in VMESS_unSupportProtocol
+    }.getOrDefault(true)
 
 val SSR_unSupportMethod = arrayOf("none", "rc4", "rc4-md5")
 val SSR_unSupportProtocol = arrayOf("auth_chain_a")
