@@ -1,0 +1,342 @@
+package me.leon
+
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URL
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import me.leon.support.b64Encode
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.Yaml
+
+/**
+ * Verifies a real protocol connection and an HTTPS request through Mihomo.
+ * A TCP socket check alone is never counted as a verified proxy.
+ */
+object MihomoProxyProbe {
+    private const val TEST_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+    private const val API_SECRET = "mianfeijiedian-ci-probe"
+    private const val MIXED_PORT = 17890
+    private const val CONTROLLER_PORT = 17891
+
+    fun probe(nodes: List<Sub>, maxCandidates: Int = 18): List<Sub> {
+        val binaryPath = System.getenv("MIHOMO_BINARY")
+            ?: throw IllegalStateException("MIHOMO_BINARY is required for live proxy validation")
+        val binary = File(binaryPath)
+        require(binary.isFile && binary.canExecute()) { "Mihomo executable is missing or not executable" }
+
+        val candidates = balancedCandidates(nodes, maxCandidates)
+        val passed = mutableListOf<Sub>()
+        var tested = 0
+        var coreStartFailures = 0
+
+        candidates.forEach { node ->
+            val proxy = proxyMap(node, "candidate")
+            if (proxy == null) {
+                println("PROXY_CHECK protocol=${protocolName(node)} result=unsupported")
+                return@forEach
+            }
+
+            tested++
+            val directory = Files.createTempDirectory("mihomo-node-probe-").toFile()
+            val configFile = File(directory, "config.yaml")
+            val processLog = File(directory, "mihomo.log")
+            var process: Process? = null
+            val startedAt = System.currentTimeMillis()
+
+            try {
+                configFile.writeText(configYaml(proxy))
+                process = ProcessBuilder(
+                    binary.absolutePath,
+                    "-f",
+                    configFile.absolutePath,
+                    "-d",
+                    directory.absolutePath,
+                ).redirectErrorStream(true).redirectOutput(processLog).start()
+
+                if (!waitForController(process)) {
+                    coreStartFailures++
+                    println("PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed")
+                    return@forEach
+                }
+
+                if (!selectProxy()) {
+                    println("PROXY_CHECK protocol=${protocolName(node)} result=selector_failed")
+                    return@forEach
+                }
+
+                val status = requestThroughProxy()
+                val success = status in 200..299
+                if (success) passed.add(node)
+                println(
+                    "PROXY_CHECK protocol=${protocolName(node)} " +
+                        "result=${if (success) "pass" else "request_failed"} " +
+                        "http_status=${status} elapsed_ms=${System.currentTimeMillis() - startedAt}"
+                )
+            } catch (error: Exception) {
+                println(
+                    "PROXY_CHECK protocol=${protocolName(node)} " +
+                        "result=error error_type=${error.javaClass.simpleName}"
+                )
+            } finally {
+                process?.let {
+                    it.destroy()
+                    if (!it.waitFor(1, TimeUnit.SECONDS)) {
+                        it.destroyForcibly()
+                        it.waitFor(1, TimeUnit.SECONDS)
+                    }
+                }
+                directory.walkBottomUp().forEach { it.delete() }
+            }
+        }
+
+        println(
+            "MIHOMO_PROBE_SUMMARY candidates=${candidates.size} tested=${tested} " +
+                "passed=${passed.size} core_start_failures=${coreStartFailures}"
+        )
+        return passed
+    }
+
+    fun clashSubscriptionYaml(nodes: List<Sub>): String {
+        val proxies = nodes.mapIndexedNotNull { index, node ->
+            proxyMap(node, "verified-${(index + 1).toString().padStart(3, '0')}")
+        }
+        val options = DumperOptions().apply {
+            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
+            isPrettyFlow = true
+        }
+        return Yaml(options).dump(linkedMapOf("proxies" to proxies))
+    }
+
+    // V2Ray-compatible output excludes SSR and Hysteria2, which are not Xray/V2Ray protocols.
+    fun v2raySubscription(nodes: List<Sub>): String =
+        nodes.filter { it is V2ray || it is Vless || it is Trojan || it is SS }
+            .joinToString("\n") { it.toUri() }
+            .b64Encode()
+
+    private fun configYaml(proxy: Map<String, Any>): String {
+        val config = linkedMapOf<String, Any>(
+            "mixed-port" to MIXED_PORT,
+            "allow-lan" to false,
+            "bind-address" to "127.0.0.1",
+            "mode" to "rule",
+            "log-level" to "error",
+            "external-controller" to "127.0.0.1:$CONTROLLER_PORT",
+            "secret" to API_SECRET,
+            "proxies" to listOf(proxy),
+            "proxy-groups" to listOf(
+                linkedMapOf(
+                    "name" to "PROBE",
+                    "type" to "select",
+                    "proxies" to listOf("candidate"),
+                )
+            ),
+            "rules" to listOf("MATCH,PROBE"),
+        )
+        val options = DumperOptions().apply {
+            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
+            isPrettyFlow = true
+        }
+        return Yaml(options).dump(config)
+    }
+
+    private fun proxyMap(node: Sub, name: String): LinkedHashMap<String, Any>? {
+        if (node is NoSub || node.serverPort !in 1..65535 || node.SERVER.isBlank()) return null
+        val map = linkedMapOf<String, Any>(
+            "name" to name,
+            "server" to node.SERVER.removeSurrounding("[", "]"),
+            "port" to node.serverPort,
+        )
+
+        when (node) {
+            is V2ray -> {
+                map["type"] = "vmess"
+                map["uuid"] = node.id
+                map["alterId"] = node.aid.toIntOrNull() ?: 0
+                map["cipher"] = node.scy.ifBlank { "auto" }
+                if (node.tls.isNotBlank()) map["tls"] = true
+                if (node.sni.isNotBlank()) map["servername"] = node.sni
+                if (node.net.isNotBlank() && node.net != "tcp") map["network"] = node.net
+                if (node.net == "ws") {
+                    val ws = linkedMapOf<String, Any>()
+                    if (node.path.isNotBlank()) ws["path"] = node.path
+                    if (node.host.isNotBlank()) ws["headers"] = mapOf("Host" to node.host)
+                    map["ws-opts"] = ws
+                }
+                if (node.net == "grpc" && node.path.isNotBlank()) {
+                    map["grpc-opts"] = mapOf("grpc-service-name" to node.path)
+                }
+            }
+            is SS -> {
+                map["type"] = "ss"
+                map["cipher"] = node.method
+                map["password"] = node.pwd
+                map["udp"] = true
+            }
+            is SSR -> {
+                map["type"] = "ssr"
+                map["cipher"] = node.method
+                map["password"] = node.password
+                map["protocol"] = node.protocol
+                map["obfs"] = node.obfs
+                if (node.obfs_param.isNotBlank()) map["obfs-param"] = node.obfs_param
+                if (node.protocol_param.isNotBlank()) map["protocol-param"] = node.protocol_param
+            }
+            is Trojan -> {
+                val query = queryMap(node.query)
+                map["type"] = "trojan"
+                map["password"] = node.password
+                map["tls"] = true
+                query["sni"]?.takeIf { it.isNotBlank() }?.let {
+                    map["sni"] = it
+                    map["servername"] = it
+                }
+                if (isInsecure(query)) map["skip-cert-verify"] = true
+            }
+            is Vless -> {
+                val query = queryMap(node.query)
+                map["type"] = "vless"
+                map["uuid"] = node.uuid
+                val security = query["security"].orEmpty().lowercase()
+                val tlsEnabled = security == "tls" || security == "reality" || query["sni"].orEmpty().isNotBlank()
+                if (tlsEnabled) map["tls"] = true
+                query["sni"]?.takeIf { it.isNotBlank() }?.let { map["servername"] = it }
+                query["flow"]?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
+                query["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
+                if (security == "reality") {
+                    val reality = linkedMapOf<String, String>()
+                    query["pbk"]?.takeIf { it.isNotBlank() }?.let { reality["public-key"] = it }
+                    query["sid"]?.takeIf { it.isNotBlank() }?.let { reality["short-id"] = it }
+                    if (reality.isNotEmpty()) map["reality-opts"] = reality
+                    if (!map.containsKey("client-fingerprint")) map["client-fingerprint"] = "chrome"
+                }
+                val network = query["type"].orEmpty()
+                if (network.isNotBlank() && network != "tcp") map["network"] = network
+                if (network == "ws") {
+                    val ws = linkedMapOf<String, Any>()
+                    query["path"]?.takeIf { it.isNotBlank() }?.let { ws["path"] = it }
+                    query["host"]?.takeIf { it.isNotBlank() }?.let { ws["headers"] = mapOf("Host" to it) }
+                    map["ws-opts"] = ws
+                }
+                if (network == "grpc") {
+                    query["serviceName"]?.takeIf { it.isNotBlank() }?.let {
+                        map["grpc-opts"] = mapOf("grpc-service-name" to it)
+                    }
+                }
+            }
+            is Hysteria2 -> {
+                val query = queryMap(node.query)
+                map["type"] = "hysteria2"
+                map["password"] = node.uuid
+                query["sni"]?.takeIf { it.isNotBlank() }?.let {
+                    map["sni"] = it
+                    map["servername"] = it
+                }
+                query["obfs"]?.takeIf { it.isNotBlank() }?.let { map["obfs"] = it }
+                query["obfs-password"]?.takeIf { it.isNotBlank() }?.let { map["obfs-password"] = it }
+                if (isInsecure(query)) map["skip-cert-verify"] = true
+            }
+            else -> return null
+        }
+        return map
+    }
+
+    private fun queryMap(query: String): Map<String, String> =
+        query.trimStart('?').split("&")
+            .filter { it.isNotBlank() }
+            .mapNotNull { part ->
+                val key = part.substringBefore("=").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val value = part.substringAfter("=", "")
+                key to runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8) }.getOrDefault(value)
+            }.toMap()
+
+    private fun isInsecure(query: Map<String, String>): Boolean =
+        query["allowInsecure"] == "1" ||
+            query["allowInsecure"]?.equals("true", ignoreCase = true) == true ||
+            query["insecure"] == "1" ||
+            query["insecure"]?.equals("true", ignoreCase = true) == true
+
+    private fun waitForController(process: Process): Boolean {
+        repeat(40) {
+            if (!process.isAlive) return false
+            val ready = runCatching {
+                val connection =
+                    URL("http://127.0.0.1:$CONTROLLER_PORT/version").openConnection() as HttpURLConnection
+                connection.connectTimeout = 300
+                connection.readTimeout = 300
+                connection.setRequestProperty("Authorization", "Bearer $API_SECRET")
+                val code = connection.responseCode
+                connection.disconnect()
+                code in 200..299
+            }.getOrDefault(false)
+            if (ready) return true
+            Thread.sleep(200)
+        }
+        return false
+    }
+
+    private fun selectProxy(): Boolean =
+        runCatching {
+            val connection =
+                URL("http://127.0.0.1:$CONTROLLER_PORT/proxies/PROBE").openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = 1500
+            connection.readTimeout = 1500
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Bearer $API_SECRET")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write("{\"name\":\"candidate\"}".toByteArray()) }
+            val code = connection.responseCode
+            connection.disconnect()
+            code in 200..299
+        }.getOrDefault(false)
+
+    private fun requestThroughProxy(): Int =
+        runCatching {
+            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
+            val connection = URL(TEST_URL).openConnection(proxy) as HttpURLConnection
+            connection.connectTimeout = 5000
+            connection.readTimeout = 8000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", "mianfeijiedian-proxy-check/1.0")
+            val status = connection.responseCode
+            connection.disconnect()
+            status
+        }.getOrDefault(-1)
+
+    private fun balancedCandidates(nodes: List<Sub>, limit: Int): List<Sub> {
+        val groups = nodes.filterNot { it is NoSub || it.methodUnSupported() }
+            .groupBy { protocolName(it) }
+            .toSortedMap()
+        val positions = groups.keys.associateWith { 0 }.toMutableMap()
+        val result = mutableListOf<Sub>()
+        while (result.size < limit) {
+            var added = false
+            groups.forEach { (key, values) ->
+                val position = positions[key] ?: 0
+                if (position < values.size && result.size < limit) {
+                    result.add(values[position])
+                    positions[key] = position + 1
+                    added = true
+                }
+            }
+            if (!added) break
+        }
+        return result
+    }
+
+    private fun protocolName(node: Sub): String =
+        when (node) {
+            is V2ray -> "vmess"
+            is Vless -> "vless"
+            is Trojan -> "trojan"
+            is SS -> "ss"
+            is SSR -> "ssr"
+            is Hysteria2 -> "hysteria2"
+            else -> "unknown"
+        }
+}
