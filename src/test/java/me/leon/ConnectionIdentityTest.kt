@@ -1,0 +1,74 @@
+package me.leon
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Test
+
+class ConnectionIdentityTest {
+
+    @Test
+    fun ignoresDifferentDisplayRemarksForSameVlessConnection() {
+        val first = Vless(
+            uuid = "21f181f3-2f66-47a8-b4d5-7aef046cc087",
+            server = "NODE.EXAMPLE",
+            port = "443",
+        ).apply {
+            name = "feed-one-name"
+            query = "security=tls&type=ws&host=cdn.example&path=%2Fedge"
+        }
+        val second = Vless(
+            uuid = "21f181f3-2f66-47a8-b4d5-7aef046cc087",
+            server = "node.example",
+            port = "443",
+        ).apply {
+            name = "completely-different-remark"
+            query = "path=%2Fedge&host=cdn.example&type=ws&security=tls"
+        }
+
+        assertEquals(first.connectionKey(), second.connectionKey())
+    }
+
+    @Test
+    fun ignoresQueryParameterOrderButRetainsDifferentCredentials() {
+        val first = Trojan("password-a", "gateway.example", "443").apply {
+            query = "sni=front.example&allowInsecure=0"
+        }
+        val reordered = Trojan("password-a", "gateway.example", "443").apply {
+            query = "allowInsecure=0&sni=front.example"
+        }
+        val differentPassword = Trojan("password-b", "gateway.example", "443").apply {
+            query = "sni=front.example&allowInsecure=0"
+        }
+
+        assertEquals(first.connectionKey(), reordered.connectionKey())
+        assertNotEquals(first.connectionKey(), differentPassword.connectionKey())
+    }
+
+    @Test
+    fun keepsDifferentTransportParametersAsDifferentVmessNodes() {
+        val websocket = V2ray(
+            add = "node.example",
+            port = "443",
+            id = "123e4567-e89b-12d3-a456-426614174000",
+            net = "ws",
+        ).apply {
+            host = "cdn.example"
+            path = "/edge"
+            tls = "tls"
+        }
+        val tcp = websocket.copy(net = "tcp")
+
+        assertNotEquals(websocket.connectionKey(), tcp.connectionKey())
+    }
+
+    @Test
+    fun deduplicatesIdenticalShadowsocksConnectionsAcrossFeeds() {
+        val first = SS("chacha20-ietf-poly1305", "secret", "node.example", "1443")
+            .apply { name = "source-a" }
+        val second = SS("chacha20-ietf-poly1305", "secret", "NODE.EXAMPLE", "1443")
+            .apply { name = "source-b" }
+
+        assertEquals(first.connectionKey(), second.connectionKey())
+        assertEquals(1, listOf(first, second).distinctBy { it.connectionKey() }.size)
+    }
+}
