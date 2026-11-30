@@ -245,7 +245,30 @@ object MihomoProxyProbe {
     /** Legacy XTLS flow names are rejected by the current Mihomo core. */
     internal fun unsupportedLegacyXtlsFlow(node: Sub): String? {
         if (node !is Vless) return null
-        return unsupportedLegacyXtlsFlow(queryMap(node.query)["flow"])
+        // Inspect every flow parameter, including duplicate or percent-encoded keys.
+        // Some feeds double-encode query values; decode at most twice for classification.
+        return queryValues(node.query, "flow")
+            .firstNotNullOfOrNull { unsupportedLegacyXtlsFlow(it) }
+    }
+
+    private fun queryValues(query: String, targetKey: String): List<String> =
+        query.trimStart('?').split("&").mapNotNull { part ->
+            val rawKey = part.substringBefore("=")
+            val rawValue = part.substringAfter("=", "")
+            val key = decodeQueryComponent(rawKey)
+            if (key.equals(targetKey, ignoreCase = true)) decodeQueryComponent(rawValue) else null
+        }
+
+    private fun decodeQueryComponent(raw: String): String {
+        var value = raw
+        repeat(2) {
+            val decoded = runCatching {
+                URLDecoder.decode(value, StandardCharsets.UTF_8)
+            }.getOrDefault(value)
+            if (decoded == value) return value
+            value = decoded
+        }
+        return value
     }
 
     /** Checks the exact normalized flow value that would be serialized into Mihomo config. */
@@ -320,10 +343,10 @@ object MihomoProxyProbe {
                 val tlsEnabled = security == "tls" || security == "reality" || query["sni"].orEmpty().isNotBlank()
                 if (tlsEnabled) map["tls"] = true
                 query["sni"]?.takeIf { it.isNotBlank() }?.let { map["servername"] = it }
+                // Re-check the original query at the final serialization boundary.
+                // This catches duplicate, encoded-key, and double-encoded legacy flow values.
+                if (unsupportedLegacyXtlsFlow(node) != null) return null
                 val flow = query["flow"]?.trim()?.lowercase()
-                // Reject unsupported legacy XTLS values at the serialization boundary itself.
-                // Returning null prevents these values from ever entering a Mihomo config.
-                if (flow == "xtls-rprx-direct" || flow == "xtls-rprx-origin") return null
                 flow?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
                 query["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
                 if (security == "reality") {
