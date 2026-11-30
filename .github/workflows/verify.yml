@@ -36,5 +36,5 @@ jobs:
       - name: Compile production and test sources
         run: ./gradlew --no-daemon compileKotlin compileTestKotlin
 
-      - name: Run deterministic parser unit tests
-        run: ./gradlew --no-daemon test --tests 'me.leon.ParserUnitTest'
+      - name: Run deterministic parser and connection-identity tests
+        run: ./gradlew --no-daemon test --tests 'me.leon.ParserUnitTest' --tests 'me.leon.ConnectionIdentityTest'
