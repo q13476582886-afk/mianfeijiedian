@@ -62,6 +62,21 @@ object MihomoProxyProbe {
         var coreStartFailures = 0
 
         candidates.forEach { node ->
+            val unsupportedFlow = unsupportedLegacyXtlsFlow(node)
+            if (unsupportedFlow != null) {
+                checks.add(ProbeCheck(
+                    protocolName(node),
+                    "unsupported",
+                    errorType = "unsupported_xtls_flow",
+                    errorDetail = "Mihomo does not support legacy flow: $unsupportedFlow",
+                ))
+                println(
+                    "PROXY_CHECK protocol=${protocolName(node)} result=unsupported " +
+                        "error_type=unsupported_xtls_flow flow=$unsupportedFlow"
+                )
+                return@forEach
+            }
+
             val proxy = proxyMap(node, "candidate")
             if (proxy == null) {
                 val protocol = protocolName(node)
@@ -208,6 +223,13 @@ object MihomoProxyProbe {
             isPrettyFlow = true
         }
         return Yaml(options).dump(config)
+    }
+
+    /** Legacy XTLS flow names are rejected by the current Mihomo core. */
+    internal fun unsupportedLegacyXtlsFlow(node: Sub): String? {
+        if (node !is Vless) return null
+        val flow = queryMap(node.query)["flow"]?.lowercase() ?: return null
+        return flow.takeIf { it == "xtls-rprx-direct" || it == "xtls-rprx-origin" }
     }
 
     private fun proxyMap(node: Sub, name: String): LinkedHashMap<String, Any>? {
