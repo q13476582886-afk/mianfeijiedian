@@ -259,7 +259,7 @@ object MihomoProxyProbe {
         return flow.takeIf { it == "xtls-rprx-direct" || it == "xtls-rprx-origin" }
     }
 
-    private fun proxyMap(node: Sub, name: String): LinkedHashMap<String, Any>? {
+    internal fun proxyMap(node: Sub, name: String): LinkedHashMap<String, Any>? {
         if (node is NoSub || node.serverPort !in 1..65535 || node.SERVER.isBlank()) return null
         val map = linkedMapOf<String, Any>(
             "name" to name,
@@ -320,7 +320,11 @@ object MihomoProxyProbe {
                 val tlsEnabled = security == "tls" || security == "reality" || query["sni"].orEmpty().isNotBlank()
                 if (tlsEnabled) map["tls"] = true
                 query["sni"]?.takeIf { it.isNotBlank() }?.let { map["servername"] = it }
-                query["flow"]?.trim()?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
+                val flow = query["flow"]?.trim()?.lowercase()
+                // Reject unsupported legacy XTLS values at the serialization boundary itself.
+                // Returning null prevents these values from ever entering a Mihomo config.
+                if (flow == "xtls-rprx-direct" || flow == "xtls-rprx-origin") return null
+                flow?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
                 query["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
                 if (security == "reality") {
                     val reality = linkedMapOf<String, String>()
