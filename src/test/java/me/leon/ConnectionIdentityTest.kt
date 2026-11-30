@@ -84,14 +84,24 @@ class ConnectionIdentityTest {
         val duplicateFlow = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
             query = "security=tls&flow=xtls-rprx-vision&flow=xtls-rprx-direct"
         }
+        val suffixedDirect = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=tls&flow=xtls-rprx-direct-udp443"
+        }
+        val suffixedOrigin = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=tls&flow=xtls-rprx-origin-tcp443"
+        }
         val vmess = V2ray(add = "node.example", port = "443")
 
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(encodedKey))
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(doubleEncoded))
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(duplicateFlow))
+        assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(suffixedDirect))
+        assertEquals("xtls-rprx-origin", MihomoProxyProbe.unsupportedLegacyXtlsFlow(suffixedOrigin))
         assertEquals(null, MihomoProxyProbe.proxyMap(encodedKey, "encoded-key"))
         assertEquals(null, MihomoProxyProbe.proxyMap(doubleEncoded, "double-encoded"))
         assertEquals(null, MihomoProxyProbe.proxyMap(duplicateFlow, "duplicate-flow"))
+        assertEquals(null, MihomoProxyProbe.proxyMap(suffixedDirect, "suffixed-direct"))
+        assertEquals(null, MihomoProxyProbe.proxyMap(suffixedOrigin, "suffixed-origin"))
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(direct))
         assertEquals("xtls-rprx-origin", MihomoProxyProbe.unsupportedLegacyXtlsFlow(origin))
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(paddedDirect))
