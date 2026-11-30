@@ -92,6 +92,12 @@ class ConnectionIdentityTest {
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(mapOf("flow" to "xtls-rprx-vision")))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vision))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vmess))
+
+        // The serialization boundary must reject these values, not merely flag them beforehand.
+        assertEquals(null, MihomoProxyProbe.proxyMap(direct, "direct"))
+        assertEquals(null, MihomoProxyProbe.proxyMap(origin, "origin"))
+        assertEquals(null, MihomoProxyProbe.proxyMap(paddedDirect, "padded-direct"))
+        assertEquals("xtls-rprx-vision", MihomoProxyProbe.proxyMap(vision, "vision")?.get("flow"))
     }
 
     @Test
