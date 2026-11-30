@@ -85,6 +85,23 @@ object MihomoProxyProbe {
                 return@forEach
             }
 
+            // Defense in depth: validate the exact proxy map that will be sent to Mihomo.
+            // This also catches legacy flows if a future parser/model bypasses the VLESS check.
+            val mappedUnsupportedFlow = unsupportedLegacyXtlsFlow(proxy)
+            if (mappedUnsupportedFlow != null) {
+                checks.add(ProbeCheck(
+                    protocolName(node),
+                    "unsupported",
+                    errorType = "unsupported_xtls_flow_config_guard",
+                    errorDetail = "Mihomo config contains unsupported legacy flow: $mappedUnsupportedFlow",
+                ))
+                println(
+                    "PROXY_CHECK protocol=${protocolName(node)} result=unsupported " +
+                        "error_type=unsupported_xtls_flow_config_guard flow=$mappedUnsupportedFlow"
+                )
+                return@forEach
+            }
+
             tested++
             val directory = Files.createTempDirectory("mihomo-node-probe-").toFile()
             val configFile = File(directory, "config.yaml")
@@ -228,9 +245,17 @@ object MihomoProxyProbe {
     /** Legacy XTLS flow names are rejected by the current Mihomo core. */
     internal fun unsupportedLegacyXtlsFlow(node: Sub): String? {
         if (node !is Vless) return null
+        return unsupportedLegacyXtlsFlow(queryMap(node.query)["flow"])
+    }
+
+    /** Checks the exact normalized flow value that would be serialized into Mihomo config. */
+    internal fun unsupportedLegacyXtlsFlow(proxy: Map<String, Any>): String? =
+        unsupportedLegacyXtlsFlow(proxy["flow"]?.toString())
+
+    private fun unsupportedLegacyXtlsFlow(value: String?): String? {
         // Subscription feeds may percent-encode or pad query values with whitespace.
         // Normalize before matching so legacy flows never reach Mihomo config parsing.
-        val flow = queryMap(node.query)["flow"]?.trim()?.lowercase() ?: return null
+        val flow = value?.trim()?.lowercase() ?: return null
         return flow.takeIf { it == "xtls-rprx-direct" || it == "xtls-rprx-origin" }
     }
 
