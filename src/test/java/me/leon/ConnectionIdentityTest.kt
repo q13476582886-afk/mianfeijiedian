@@ -80,6 +80,16 @@ class ConnectionIdentityTest {
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(direct))
         assertEquals("xtls-rprx-origin", MihomoProxyProbe.unsupportedLegacyXtlsFlow(origin))
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(paddedDirect))
+        // Guard the serialized config too: the exact flow passed to Mihomo must be rejected.
+        assertEquals(
+            "xtls-rprx-direct",
+            MihomoProxyProbe.unsupportedLegacyXtlsFlow(mapOf("flow" to " xtls-rprx-direct ")),
+        )
+        assertEquals(
+            "xtls-rprx-origin",
+            MihomoProxyProbe.unsupportedLegacyXtlsFlow(mapOf("flow" to "xtls-rprx-origin")),
+        )
+        assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(mapOf("flow" to "xtls-rprx-vision")))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vision))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vmess))
     }
