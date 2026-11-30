@@ -228,7 +228,9 @@ object MihomoProxyProbe {
     /** Legacy XTLS flow names are rejected by the current Mihomo core. */
     internal fun unsupportedLegacyXtlsFlow(node: Sub): String? {
         if (node !is Vless) return null
-        val flow = queryMap(node.query)["flow"]?.lowercase() ?: return null
+        // Subscription feeds may percent-encode or pad query values with whitespace.
+        // Normalize before matching so legacy flows never reach Mihomo config parsing.
+        val flow = queryMap(node.query)["flow"]?.trim()?.lowercase() ?: return null
         return flow.takeIf { it == "xtls-rprx-direct" || it == "xtls-rprx-origin" }
     }
 
@@ -293,7 +295,7 @@ object MihomoProxyProbe {
                 val tlsEnabled = security == "tls" || security == "reality" || query["sni"].orEmpty().isNotBlank()
                 if (tlsEnabled) map["tls"] = true
                 query["sni"]?.takeIf { it.isNotBlank() }?.let { map["servername"] = it }
-                query["flow"]?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
+                query["flow"]?.trim()?.takeIf { it.isNotBlank() }?.let { map["flow"] = it }
                 query["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
                 if (security == "reality") {
                     val reality = linkedMapOf<String, String>()
