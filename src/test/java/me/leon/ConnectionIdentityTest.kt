@@ -62,6 +62,25 @@ class ConnectionIdentityTest {
     }
 
     @Test
+    fun identifiesLegacyXtlsFlowsUnsupportedByCurrentMihomo() {
+        val direct = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=tls&flow=xtls-rprx-direct"
+        }
+        val origin = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=reality&flow=xtls-rprx-origin"
+        }
+        val vision = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=reality&flow=xtls-rprx-vision"
+        }
+        val vmess = V2ray(add = "node.example", port = "443")
+
+        assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(direct))
+        assertEquals("xtls-rprx-origin", MihomoProxyProbe.unsupportedLegacyXtlsFlow(origin))
+        assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vision))
+        assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vmess))
+    }
+
+    @Test
     fun deduplicatesIdenticalShadowsocksConnectionsAcrossFeeds() {
         val first = SS("chacha20-ietf-poly1305", "secret", "node.example", "1443")
             .apply { name = "source-a" }
