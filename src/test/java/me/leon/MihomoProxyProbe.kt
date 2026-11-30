@@ -289,7 +289,10 @@ object MihomoProxyProbe {
         // Subscription feeds may percent-encode or pad query values with whitespace.
         // Normalize before matching so legacy flows never reach Mihomo config parsing.
         val flow = value?.trim()?.lowercase() ?: return null
-        return flow.takeIf { it == "xtls-rprx-direct" || it == "xtls-rprx-origin" }
+        // Some malformed feeds append transport/port fragments to legacy XTLS values,
+        // e.g. "xtls-rprx-direct-udp443". These are still invalid legacy-flow variants.
+        return listOf("xtls-rprx-direct", "xtls-rprx-origin")
+            .firstOrNull { flow == it || flow.startsWith("$it-") }
     }
 
     internal fun proxyMap(node: Sub, name: String): LinkedHashMap<String, Any>? {
