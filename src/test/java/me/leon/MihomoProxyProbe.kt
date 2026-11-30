@@ -45,6 +45,8 @@ object MihomoProxyProbe {
         val errorType: String = "",
         val errorDetail: String = "",
         val elapsedMs: Long = 0,
+        val sourceFlow: String = "",
+        val serializedFlow: String = "",
     )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
@@ -125,7 +127,9 @@ object MihomoProxyProbe {
                     checks.add(ProbeCheck(protocolName(node), "core_start_failed",
                         errorType = "controller_not_ready",
                         errorDetail = startupDetail,
-                        elapsedMs = System.currentTimeMillis() - startedAt))
+                        elapsedMs = System.currentTimeMillis() - startedAt,
+                        sourceFlow = safeFlowTrace(node),
+                        serializedFlow = proxy["flow"]?.toString().orEmpty()))
                     println(
                         "PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed " +
                             "error_detail=${startupDetail.take(180)}"
@@ -250,6 +254,12 @@ object MihomoProxyProbe {
         return queryValues(node.query, "flow")
             .firstNotNullOfOrNull { unsupportedLegacyXtlsFlow(it) }
     }
+
+    /** Only emits the VLESS flow query value; never includes endpoint or credential data. */
+    private fun safeFlowTrace(node: Sub): String =
+        if (node is Vless) queryValues(node.query, "flow")
+            .joinToString("|") { it.take(80) }
+        else ""
 
     private fun queryValues(query: String, targetKey: String): List<String> =
         query.trimStart('?').split("&").mapNotNull { part ->
@@ -518,7 +528,7 @@ object MihomoProxyProbe {
     private fun writeProbeChecks(checks: List<ProbeCheck>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
         val csv = buildString {
-            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms")
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow")
             checks.forEach { check ->
                 appendLine(listOf(
                     check.protocol,
@@ -529,6 +539,8 @@ object MihomoProxyProbe {
                     check.errorType,
                     check.errorDetail,
                     check.elapsedMs.toString(),
+                    check.sourceFlow,
+                    check.serializedFlow,
                 ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
             }
         }
