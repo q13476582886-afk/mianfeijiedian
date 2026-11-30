@@ -69,6 +69,9 @@ class ConnectionIdentityTest {
         val origin = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
             query = "security=reality&flow=xtls-rprx-origin"
         }
+        val paddedDirect = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
+            query = "security=tls&flow=%20xtls-rprx-direct%20"
+        }
         val vision = Vless(uuid = "uuid", server = "node.example", port = "443").apply {
             query = "security=reality&flow=xtls-rprx-vision"
         }
@@ -76,6 +79,7 @@ class ConnectionIdentityTest {
 
         assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(direct))
         assertEquals("xtls-rprx-origin", MihomoProxyProbe.unsupportedLegacyXtlsFlow(origin))
+        assertEquals("xtls-rprx-direct", MihomoProxyProbe.unsupportedLegacyXtlsFlow(paddedDirect))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vision))
         assertEquals(null, MihomoProxyProbe.unsupportedLegacyXtlsFlow(vmess))
     }
