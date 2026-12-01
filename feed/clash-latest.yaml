@@ -1,0 +1,8 @@
+proxies:
+- name: verified-001
+  server: 135.126.21.107
+  port: 443
+  type: hysteria2
+  password: 6ac6d17d-040c-4fab-940e-8f5d72c3fed6
+  sni: de2-balance.rezproffx.ru
+  servername: de2-balance.rezproffx.ru
