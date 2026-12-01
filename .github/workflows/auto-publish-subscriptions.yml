@@ -97,7 +97,7 @@ jobs:
           } > feed/latest.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add feed/clash-latest.yaml feed/v2ray-latest.txt feed/latest-quality-report.md feed/latest.json
+          git add -A -- feed/
           if git diff --cached --quiet; then
             echo "Published files are unchanged; no commit needed."
             exit 0
