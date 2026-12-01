@@ -1,8 +1,19 @@
 proxies:
 - name: verified-001
-  server: 135.126.21.107
+  server: 153.52.144.31
   port: 443
   type: hysteria2
-  password: 6ac6d17d-040c-4fab-940e-8f5d72c3fed6
-  sni: de2-balance.rezproffx.ru
-  servername: de2-balance.rezproffx.ru
+  password: 00e78e31-8898-4bb9-a772-98338e9721c5
+  sni: netherlands.b240i4.apruxdomain.site
+  servername: netherlands.b240i4.apruxdomain.site
+  skip-cert-verify: true
+- name: verified-002
+  server: 178.172.227.228
+  port: 14430
+  type: vless
+  uuid: b6e5dc56-836f-48c1-9163-b0b0b43b647d
+  network: ws
+  ws-opts:
+    path: /vless
+    headers:
+      Host: 178.172.227.228
