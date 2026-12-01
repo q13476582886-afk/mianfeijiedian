@@ -510,6 +510,8 @@ object MihomoProxyProbe {
         // Accept a node only if at least one independent HTTPS endpoint succeeds.
         for (endpoint in TEST_URLS) {
             lastEndpoint = endpoint
+            var endpointErrorType = ""
+            var endpointErrorDetail = ""
             val status = runCatching {
                 val connection = URL(endpoint).openConnection(proxy) as HttpURLConnection
                 connection.connectTimeout = 5000
@@ -528,8 +530,8 @@ object MihomoProxyProbe {
                     connection.disconnect()
                 }
             }.getOrElse { error ->
-                lastErrorType = error.javaClass.simpleName
-                lastErrorDetail = generateSequence(error as Throwable?) { it.cause }
+                endpointErrorType = error.javaClass.simpleName
+                endpointErrorDetail = generateSequence(error as Throwable?) { it.cause }
                     .take(4)
                     .joinToString(" <- ") { cause ->
                         "${cause.javaClass.simpleName}:${cause.message.orEmpty().replace(Regex("[\\r\\n]+"), " ")}"
@@ -538,6 +540,8 @@ object MihomoProxyProbe {
                 -1
             }
             lastStatus = status
+            lastErrorType = endpointErrorType
+            lastErrorDetail = endpointErrorDetail
             if (status in 200..299) {
                 val speed = measureDownloadMbps(proxy)
                 return RequestMetrics(status, lastLatency, speed, "", "", endpoint)
