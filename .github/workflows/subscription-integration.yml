@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-subscription-quality-${{ github.ref }}
-  cancel-in-progress: false
+  group: live-subscription-quality-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   live-sources:
