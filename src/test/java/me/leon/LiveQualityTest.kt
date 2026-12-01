@@ -155,7 +155,10 @@ class LiveQualityTest {
         val tcpOk = tcpSample.zip(checks).filter { it.second }.map { it.first }
         println("TCP_SAMPLE tested=${tcpSample.size} passed=${tcpOk.size}")
 
-        val verified = MihomoProxyProbe.probe(tcpOk, 30)
+        // Expand real protocol checks beyond the previous 30-node cap.
+        // The TCP sample is already bounded and protocol-balanced, while the
+        // end-to-end job has a 45-minute timeout for this deeper validation.
+        val verified = MihomoProxyProbe.probe(tcpOk, 60)
         writeArtifact(
             rows,
             sourceListRows,
