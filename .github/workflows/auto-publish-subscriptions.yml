@@ -70,7 +70,7 @@ jobs:
           DIR="build/reports/subscription-diagnostics"
           test -s "$DIR/clash.yaml"
           grep -q '^proxies:' "$DIR/clash.yaml"
-          grep -Eq 'Mihomo protocol \\+ HTTPS verified: [1-9][0-9]*' "$DIR/summary.md"
+          grep -Eq 'Mihomo protocol \+ HTTPS verified: [1-9][0-9]*' "$DIR/summary.md"
           echo "Clash output contains at least one verified proxy."
 
       - name: Publish latest verified subscriptions
