@@ -47,6 +47,7 @@ object MihomoProxyProbe {
         val elapsedMs: Long = 0,
         val sourceFlow: String = "",
         val serializedFlow: String = "",
+        val mihomoErrorDetail: String = "",
     )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
@@ -123,13 +124,14 @@ object MihomoProxyProbe {
 
                 if (!waitForController(process)) {
                     coreStartFailures++
-                    val startupDetail = readMihomoErrorLog(processLog)
+                    val startupDetail = readMihomoErrorLog(processLog, node)
                     checks.add(ProbeCheck(protocolName(node), "core_start_failed",
                         errorType = "controller_not_ready",
-                        errorDetail = startupDetail,
+                        errorDetail = "Mihomo controller did not become ready",
                         elapsedMs = System.currentTimeMillis() - startedAt,
                         sourceFlow = safeFlowTrace(node),
-                        serializedFlow = proxy["flow"]?.toString().orEmpty()))
+                        serializedFlow = proxy["flow"]?.toString().orEmpty(),
+                        mihomoErrorDetail = startupDetail))
                     println(
                         "PROXY_CHECK protocol=${protocolName(node)} result=core_start_failed " +
                             "error_detail=${startupDetail.take(180)}"
@@ -159,6 +161,7 @@ object MihomoProxyProbe {
                     metrics.errorType,
                     metrics.errorDetail,
                     elapsedMs = System.currentTimeMillis() - startedAt,
+                    mihomoErrorDetail = if (success) "" else readMihomoErrorLog(processLog, node),
                 ))
                 val speed = metrics.downloadMbps
                     ?.let { String.format(java.util.Locale.US, "%.2f", it) }
@@ -172,7 +175,8 @@ object MihomoProxyProbe {
             } catch (error: Exception) {
                 checks.add(ProbeCheck(protocolName(node), "error",
                     errorType = error.javaClass.simpleName,
-                    elapsedMs = System.currentTimeMillis() - startedAt))
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                    mihomoErrorDetail = readMihomoErrorLog(processLog, node)))
                 println(
                     "PROXY_CHECK protocol=${protocolName(node)} " +
                         "result=error error_type=${error.javaClass.simpleName}"
@@ -415,17 +419,36 @@ object MihomoProxyProbe {
             query["insecure"] == "1" ||
             query["insecure"]?.equals("true", ignoreCase = true) == true
 
-    private fun readMihomoErrorLog(logFile: File): String =
+    private fun readMihomoErrorLog(logFile: File, node: Sub): String =
         if (!logFile.isFile) {
             ""
         } else {
-            logFile.readLines()
+            val detail = logFile.readLines()
                 .filter { it.isNotBlank() }
-                .takeLast(5)
+                .takeLast(8)
                 .joinToString(" | ")
                 .replace(Regex("[\\r\\n]+"), " ")
-                .take(500)
+            redactProbeSecrets(detail, node).take(600)
         }
+
+    /** Redacts node endpoints and credentials before runtime logs enter CI artifacts. */
+    internal fun redactProbeSecrets(detail: String, node: Sub): String {
+        val secrets = buildList {
+            add(node.SERVER)
+            when (node) {
+                is V2ray -> add(node.id)
+                is SS -> add(node.pwd)
+                is SSR -> add(node.password)
+                is Trojan -> add(node.password)
+                is Vless -> add(node.uuid)
+                is Hysteria2 -> add(node.uuid)
+                else -> Unit
+            }
+        }.filter { it.isNotBlank() }.distinct()
+        return secrets.fold(detail) { text, secret ->
+            text.replace(secret, "[redacted]", ignoreCase = true)
+        }
+    }
 
     private fun waitForController(process: Process): Boolean {
         repeat(40) {
@@ -531,7 +554,7 @@ object MihomoProxyProbe {
     private fun writeProbeChecks(checks: List<ProbeCheck>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
         val csv = buildString {
-            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow")
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow,mihomo_error_detail")
             checks.forEach { check ->
                 appendLine(listOf(
                     check.protocol,
@@ -544,6 +567,7 @@ object MihomoProxyProbe {
                     check.elapsedMs.toString(),
                     check.sourceFlow,
                     check.serializedFlow,
+                    check.mihomoErrorDetail,
                 ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
             }
         }
