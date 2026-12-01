@@ -126,6 +126,17 @@ class ConnectionIdentityTest {
     }
 
     @Test
+    fun redactsNodeEndpointAndCredentialsFromMihomoDiagnostics() {
+        val node = Vless(uuid = "sensitive-uuid", server = "private.node.example", port = "443")
+        val detail = "dial tcp private.node.example:443 using uuid sensitive-uuid"
+        val redacted = MihomoProxyProbe.redactProbeSecrets(detail, node)
+
+        assertEquals("dial tcp [redacted]:443 using uuid [redacted]", redacted)
+        assertTrue(!redacted.contains("private.node.example"))
+        assertTrue(!redacted.contains("sensitive-uuid"))
+    }
+
+    @Test
     fun deduplicatesIdenticalShadowsocksConnectionsAcrossFeeds() {
         val first = SS("chacha20-ietf-poly1305", "secret", "node.example", "1443")
             .apply { name = "source-a" }
