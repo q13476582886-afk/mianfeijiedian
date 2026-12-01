@@ -18,7 +18,11 @@ import org.yaml.snakeyaml.Yaml
  * A TCP socket check alone is never counted as a verified proxy.
  */
 object MihomoProxyProbe {
-    private const val TEST_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+    private val TEST_URLS = listOf(
+        "https://www.cloudflare.com/cdn-cgi/trace",
+        "https://www.google.com/generate_204",
+        "https://www.microsoft.com/",
+    )
     private const val SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
     private const val API_SECRET = "mianfeijiedian-ci-probe"
 
@@ -28,6 +32,7 @@ object MihomoProxyProbe {
         val downloadMbps: Double?,
         val errorType: String = "",
         val errorDetail: String = "",
+        val testEndpoint: String = "",
     )
 
     private data class VerifiedProxy(
@@ -48,6 +53,7 @@ object MihomoProxyProbe {
         val sourceFlow: String = "",
         val serializedFlow: String = "",
         val mihomoErrorDetail: String = "",
+        val testEndpoint: String = "",
     )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
@@ -162,6 +168,7 @@ object MihomoProxyProbe {
                     metrics.errorDetail,
                     elapsedMs = System.currentTimeMillis() - startedAt,
                     mihomoErrorDetail = if (success) "" else readMihomoErrorLog(processLog, node),
+                    testEndpoint = metrics.testEndpoint,
                 ))
                 val speed = metrics.downloadMbps
                     ?.let { String.format(java.util.Locale.US, "%.2f", it) }
@@ -493,39 +500,54 @@ object MihomoProxyProbe {
 
     private fun requestThroughProxy(): RequestMetrics {
         val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MIXED_PORT))
-        var latencyMs = Long.MAX_VALUE
-        var requestErrorType = ""
-        var requestErrorDetail = ""
-        val status = runCatching {
-            val connection = URL(TEST_URL).openConnection(proxy) as HttpURLConnection
-            connection.connectTimeout = 5000
-            connection.readTimeout = 8000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "mianfeijiedian-proxy-check/1.0")
-            try {
-                val started = System.nanoTime()
-                val code = connection.responseCode
-                latencyMs = (System.nanoTime() - started) / 1_000_000
-                if (code in 200..299) {
-                    connection.inputStream.use { it.readBytes() }
-                }
-                code
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrElse { error ->
-            requestErrorType = error.javaClass.simpleName
-            requestErrorDetail = generateSequence(error as Throwable?) { it.cause }
-                .take(4)
-                .joinToString(" <- ") { cause ->
-                    "${cause.javaClass.simpleName}:${cause.message.orEmpty().replace(Regex("[\\r\\n]+"), " ")}"
-                }
-                .take(300)
-            -1
-        }
+        var lastStatus = -1
+        var lastLatency = Long.MAX_VALUE
+        var lastErrorType = ""
+        var lastErrorDetail = ""
+        var lastEndpoint = ""
 
-        val speed = if (status in 200..299) measureDownloadMbps(proxy) else null
-        return RequestMetrics(status, latencyMs, speed, requestErrorType, requestErrorDetail)
+        // A single public test host can be blocked or rate-limited independently.
+        // Accept a node only if at least one independent HTTPS endpoint succeeds.
+        for (endpoint in TEST_URLS) {
+            lastEndpoint = endpoint
+            val status = runCatching {
+                val connection = URL(endpoint).openConnection(proxy) as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 8000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("User-Agent", "mianfeijiedian-proxy-check/1.0")
+                try {
+                    val started = System.nanoTime()
+                    val code = connection.responseCode
+                    lastLatency = (System.nanoTime() - started) / 1_000_000
+                    if (code in 200..299) {
+                        connection.inputStream.use { it.readBytes() }
+                    }
+                    code
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrElse { error ->
+                lastErrorType = error.javaClass.simpleName
+                lastErrorDetail = generateSequence(error as Throwable?) { it.cause }
+                    .take(4)
+                    .joinToString(" <- ") { cause ->
+                        "${cause.javaClass.simpleName}:${cause.message.orEmpty().replace(Regex("[\\r\\n]+"), " ")}"
+                    }
+                    .take(300)
+                -1
+            }
+            lastStatus = status
+            if (status in 200..299) {
+                val speed = measureDownloadMbps(proxy)
+                return RequestMetrics(status, lastLatency, speed, "", "", endpoint)
+            }
+            if (lastErrorType.isBlank()) {
+                lastErrorType = "HttpStatus"
+                lastErrorDetail = "HTTPS endpoint returned HTTP $status"
+            }
+        }
+        return RequestMetrics(lastStatus, lastLatency, null, lastErrorType, lastErrorDetail, lastEndpoint)
     }
 
     /**
@@ -560,7 +582,7 @@ object MihomoProxyProbe {
     private fun writeProbeChecks(checks: List<ProbeCheck>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
         val csv = buildString {
-            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow,mihomo_error_detail")
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow,mihomo_error_detail,test_endpoint")
             checks.forEach { check ->
                 appendLine(listOf(
                     check.protocol,
@@ -574,6 +596,7 @@ object MihomoProxyProbe {
                     check.sourceFlow,
                     check.serializedFlow,
                     check.mihomoErrorDetail,
+                    check.testEndpoint,
                 ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
             }
         }
