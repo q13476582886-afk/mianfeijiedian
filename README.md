@@ -1,21 +1,33 @@
 # 多来源公开订阅采集与节点整理工具（Fork 维护版）
 
-🕙更新时间：2026年11月29日 10:36:01
+本 Fork 在上游订阅采集基础上增加了来源诊断、真实代理协议验证，以及自动发布流程。
 
-## 免费节点订阅链接
+## 最新验证订阅
 
-v2ray订阅链接：
+**Clash / Mihomo 订阅：**
 
+```text
+https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/feature/multi-source-reliability/feed/clash-latest.yaml
 ```
-https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/v2ray-20261129.txt
-```
 
-clash订阅链接：
+**最近一次质量报告：**
 
-```
-https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/clash-20261129.yaml
-```
-> 当前 `feed/` 中的订阅文件是 Fork 时复制的上游快照（2026-11-29），并不代表新增来源已经重新抓取。此 Fork 已扩充来源配置和抓取统计，但尚未配置 GitHub Actions 定时运行及自动发布；请不要把旧快照误认为刚刚测速的结果。
+[查看最新节点质量报告](https://github.com/q13476582886-afk/mianfeijiedian/blob/feature/multi-source-reliability/feed/latest-quality-report.md)
+
+**更新时间和运行信息：**
+
+[查看 latest.json](https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/feature/multi-source-reliability/feed/latest.json)
+
+目前没有节点通过 V2Ray 格式的独立验证，因此不会发布 V2Ray 订阅文件；自动发布流程会删除不存在或过期的 V2Ray 输出，避免误用旧订阅。
+
+> 当前自动发布工作流已在功能分支完成一次端到端成功运行。定时任务配置为每 6 小时运行一次；GitHub 的 schedule 事件只会在默认分支生效，因此合并到 main 后才会按计划自动更新。功能分支可通过 Actions 手动触发。
+
+## 验证口径
+
+- **来源抓取**：统计订阅列表、有效 URL 和各来源解析结果。
+- **TCP 探测**：只说明目标端口可建立 TCP 连接，不代表代理可用。
+- **真实代理验证**：通过 Mihomo 启动对应代理协议，并经该代理发起 HTTPS 请求；只有成功完成请求的节点才进入 Clash 发布文件。
+- **安全提醒**：公开订阅节点由第三方运营，项目无法验证其运营者身份、日志策略或隐私保护。不要通过不可信节点传输账号密码、个人资料或其他敏感信息。
 
 ## 抓取来源
 
@@ -28,18 +40,24 @@ https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/main/feed/clas
 | [learnLi/free-nodes](https://github.com/learnLi/free-nodes) | output branch / list.txt |
 | [SoliSpirit/v2ray-configs](https://github.com/SoliSpirit/v2ray-configs) | Subscriptions/Sub2–Sub4.txt |
 
-抓取时会对来源地址去重；单个来源超时、失效或格式不兼容不会中断其他来源。每次抓取后，`sub/info.md` 会记录各来源解析出的节点数、耗时和结果。来源 URL 的查询参数不会写入报告，以免意外泄露订阅令牌。
+抓取时会对来源地址去重；单个来源超时、失效或格式不兼容不会中断其他来源。来源 URL 的查询参数不会写入报告，以免意外泄露订阅令牌。
 
-**注意：** 这些均为第三方公开发布的订阅数据，节点运营者身份和隐私做法无法由本项目验证。TCP 连通或测速通过也不代表节点可信或长期稳定；不要用来传输敏感信息。
+## 自动化与诊断
+
+- [自动更新与发布工作流](https://github.com/q13476582886-afk/mianfeijiedian/actions/workflows/auto-publish-subscriptions.yml)
+- [实时节点质量诊断工作流](https://github.com/q13476582886-afk/mianfeijiedian/actions/workflows/subscription-integration.yml)
+- [所有 Actions 运行记录](https://github.com/q13476582886-afk/mianfeijiedian/actions)
+
+自动发布前会执行来源抓取、节点解析、Mihomo 协议连接和 HTTPS 请求验证。若没有节点通过验证，发布检查会失败，不会用未验证节点覆盖有效订阅。
 
 ## 客户端下载
 
 | 名称 | 操作系统 | 地址 |
 |------|----------|------|
-| FlClash | Mac/Linux/Windows/Android | [https://github.com/chen08209/FlClash](https://github.com/chen08209/FlClash) |
-| Clash Verge | Mac/Linux/Windows | [https://github.com/clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) |
-| Clash Meta Android | Android | [https://github.com/MetaCubeX/ClashMetaForAndroid](https://github.com/MetaCubeX/ClashMetaForAndroid) |
-| ClashX Meta | Mac | [https://github.com/MetaCubeX/ClashX.Meta](https://github.com/MetaCubeX/ClashX.Meta) |
-| V2RayN | Windows | [https://github.com/2dust/v2rayN](https://github.com/2dust/v2rayN) |
-| V2RayNG | Android | [https://github.com/2dust/v2rayNG](https://github.com/2dust/v2rayNG) |
-| V2RayU | Mac | [https://github.com/yanue/V2rayU](https://github.com/yanue/V2rayU) |
+| FlClash | Mac/Linux/Windows/Android | [GitHub](https://github.com/chen08209/FlClash) |
+| Clash Verge | Mac/Linux/Windows | [GitHub](https://github.com/clash-verge-rev/clash-verge-rev) |
+| Clash Meta Android | Android | [GitHub](https://github.com/MetaCubeX/ClashMetaForAndroid) |
+| ClashX Meta | Mac | [GitHub](https://github.com/MetaCubeX/ClashX.Meta) |
+| V2RayN | Windows | [GitHub](https://github.com/2dust/v2rayN) |
+| V2RayNG | Android | [GitHub](https://github.com/2dust/v2rayNG) |
+| V2RayU | Mac | [GitHub](https://github.com/yanue/V2rayU) |
