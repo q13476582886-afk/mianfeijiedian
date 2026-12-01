@@ -230,7 +230,7 @@ object MihomoProxyProbe {
             "allow-lan" to false,
             "bind-address" to "127.0.0.1",
             "mode" to "rule",
-            "log-level" to "error",
+            "log-level" to "debug",
             "external-controller" to "127.0.0.1:$CONTROLLER_PORT",
             "secret" to API_SECRET,
             "proxies" to listOf(proxy),
@@ -423,10 +423,16 @@ object MihomoProxyProbe {
         if (!logFile.isFile) {
             ""
         } else {
-            val detail = logFile.readLines()
-                .filter { it.isNotBlank() }
-                .takeLast(8)
-                .joinToString(" | ")
+            val lines = logFile.readLines().filter { it.isNotBlank() }
+            // Prefer actual warnings/errors; retain a small tail only as fallback context.
+            val diagnosticLines = lines.filter {
+                it.contains("level=warning") || it.contains("level=error") ||
+                    it.contains("level=debug") && (
+                        it.contains("dial") || it.contains("handshake") ||
+                        it.contains("proxy") || it.contains("connect")
+                    )
+            }.takeLast(12).ifEmpty { lines.takeLast(8) }
+            val detail = diagnosticLines.joinToString(" | ")
                 .replace(Regex("[\\r\\n]+"), " ")
             redactProbeSecrets(detail, node).take(600)
         }
