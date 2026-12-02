@@ -622,8 +622,11 @@ object MihomoProxyProbe {
     }
 
     private fun balancedCandidates(nodes: List<Sub>, limit: Int): List<Sub> {
+        // Reorder candidates within each protocol by a stable connection-key hash.
+        // This avoids repeatedly probing the same early entries from large feeds.
         val groups = nodes.filterNot { it is NoSub || it.methodUnSupported() }
             .groupBy { protocolName(it) }
+            .mapValues { (_, values) -> values.sortedBy(::candidateRank) }
             .toSortedMap()
         val positions = groups.keys.associateWith { 0 }.toMutableMap()
         val result = mutableListOf<Sub>()
@@ -641,6 +644,11 @@ object MihomoProxyProbe {
         }
         return result
     }
+
+    private fun candidateRank(node: Sub): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(node.connectionKey().toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun protocolName(node: Sub): String =
         when (node) {
