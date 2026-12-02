@@ -1,0 +1,283 @@
+name: Compare Subs-Check PRO with current node pipeline
+
+on:
+  push:
+    branches:
+      - experiment/subs-check-pro-compare
+    paths:
+      - '.github/workflows/subs-check-pro-comparison.yml'
+      - 'src/test/java/me/leon/LiveQualityTest.kt'
+      - 'sub/pool/**'
+      - 'build.gradle'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subs-check-pro-comparison
+  cancel-in-progress: false
+
+jobs:
+  compare-engines:
+    name: Compare both engines on one frozen source set
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - name: Check out comparison branch
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install pinned Mihomo core
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="1.19.34"
+          ARCHIVE="$RUNNER_TEMP/mihomo-linux-amd64.gz"
+          BINARY="$RUNNER_TEMP/mihomo"
+          curl --fail --location --silent --show-error \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v${VERSION}/mihomo-linux-amd64-v1-v${VERSION}.gz" \
+            --output "$ARCHIVE"
+          echo "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  $ARCHIVE" | sha256sum --check
+          gzip --decompress --stdout "$ARCHIVE" > "$BINARY"
+          chmod 0755 "$BINARY"
+          "$BINARY" -v
+
+      - name: Freeze the exact 232-source input set
+        shell: bash
+        run: |
+          set -euo pipefail
+          DYNAMIC="$RUNNER_TEMP/dynamic-sources.txt"
+          SOURCES="$RUNNER_TEMP/frozen-subscription-sources.txt"
+          : > "$DYNAMIC"
+          while IFS= read -r url; do
+            url="${url%%#*}"
+            [[ -z "$url" || "$url" == \\#* ]] && continue
+            curl --fail --location --silent --show-error --retry 2 \
+              --connect-timeout 8 --max-time 30 \
+              -A "mianfeijiedian-quality-comparison/1.0" "$url" >> "$DYNAMIC"
+            printf '\\n' >> "$DYNAMIC"
+          done < sub/pool/sublists
+          python3 - "$RUNNER_TEMP" "$SOURCES" <<'PY'
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import sys
+
+          root = Path(".")
+          runner_temp = Path(sys.argv[1])
+          target = Path(sys.argv[2])
+          now = datetime.now(ZoneInfo("Asia/Shanghai"))
+          replacements = {
+              "{YYYY}": now.strftime("%Y"),
+              "{MM}": now.strftime("%m"),
+              "{M}": str(now.month),
+              "{DD}": now.strftime("%d"),
+              "{D}": str(now.day),
+          }
+          candidates = []
+          for file in (root / "sub/pool/subs", runner_temp / "dynamic-sources.txt"):
+              for raw in file.read_text(encoding="utf-8").splitlines():
+                  value = raw.strip()
+                  if not value or value.startswith("#"):
+                      continue
+                  for token, replacement in replacements.items():
+                      value = value.replace(token, replacement)
+                  if value.startswith(("http://", "https://")):
+                      candidates.append(value)
+          unique = list(dict.fromkeys(candidates))
+          if not unique:
+              raise SystemExit("No subscription URLs were frozen")
+          target.write_text("\\n".join(unique) + "\\n", encoding="utf-8")
+          print(f"Frozen subscription sources: {len(unique)}")
+          print(f"Dynamic source-list URLs fetched: 2")
+          PY
+          test -s "$SOURCES"
+
+      - name: Run our Kotlin parser and Mihomo sample validation
+        env:
+          RUN_SUBSCRIPTION_INTEGRATION: 'true'
+          MIHOMO_BINARY: ${{ runner.temp }}/mihomo
+          SUBS_CHECK_SOURCE_LIST: ${{ runner.temp }}/frozen-subscription-sources.txt
+        run: ./gradlew --no-daemon test --tests 'me.leon.LiveQualityTest'
+
+      - name: Download pinned Subs-Check PRO release
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="3.6.3"
+          ARCHIVE="$RUNNER_TEMP/subs-check-pro-linux-x86_64.tar.gz"
+          URL="https://github.com/sinspired/subs-check-pro/releases/download/v${VERSION}/subs-check-pro_Linux_x86_64.tar.gz"
+          curl --fail --location --silent --show-error "$URL" --output "$ARCHIVE"
+          echo "b478fa5e39d7325845db272513da783ceb4ec111fb2b6a059a1a3afa16ae4a83  $ARCHIVE" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/subs-check-pro/bin" "$RUNNER_TEMP/subs-check-pro/config" "$RUNNER_TEMP/subs-check-pro/output"
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/subs-check-pro/bin"
+          BIN="$(find "$RUNNER_TEMP/subs-check-pro/bin" -type f -name 'subs-check-pro' -perm -u+x | head -n 1)"
+          test -n "$BIN"
+          echo "SUBS_CHECK_PRO_BIN=$BIN" >> "$GITHUB_ENV"
+          echo "SUBS_CHECK_PRO_HOME=$RUNNER_TEMP/subs-check-pro" >> "$GITHUB_ENV"
+
+      - name: Generate isolated Subs-Check PRO configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/frozen-subscription-sources.txt" "$RUNNER_TEMP/subs-check-pro/config/config.yaml" "$RUNNER_TEMP/subs-check-pro/output" <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+
+          sources = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          output_dir = sys.argv[3]
+          lines = [
+              "print-progress: false",
+              "cron-expression: ''",
+              "check-interval: 2880",
+              "concurrent: 40",
+              "alive-concurrent: 40",
+              "speed-concurrent: 4",
+              "media-concurrent: 4",
+              "ipv6: false",
+              "timeout: 6000",
+              "max-latency: 0",
+              "speed-test-url: ''",
+              "media-check: false",
+              "drop-bad-cf-nodes: false",
+              "rename-node: false",
+              "success-limit: 100",
+              "use-last-result: false",
+              "use-history-result: false",
+              "sub-urls-retry: 1",
+              "sub-urls-timeout: 12",
+              "sub-url-max-size-mb: 8",
+              "net-guard: false",
+              "update: false",
+              "update-on-startup: false",
+              "cron-check-update: ''",
+              "listen-port: '127.0.0.1:8199'",
+              "enable-web-ui: false",
+              "api-key: 'comparison-only-local-key'",
+              "sub-store-port: ''",
+              "sub-store-update-cron: ''",
+              "sub-store-update-notify: false",
+              "save-method: local",
+              f"output-dir: {json.dumps(output_dir)}",
+              "system-proxy: ''",
+              "github-proxy: ''",
+              "ghproxy-group: []",
+              "sub-urls-remote: []",
+              "sub-urls:",
+          ]
+          lines.extend(f"  - {json.dumps(url, ensure_ascii=False)}" for url in sources)
+          Path(sys.argv[2]).write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          print(f"Subs-Check PRO configured with {len(sources)} frozen source URLs")
+          PY
+
+      - name: Run Subs-Check PRO on the same source set
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$SUBS_CHECK_PRO_HOME/subs-check-pro.log"
+          "$SUBS_CHECK_PRO_BIN" -f "$SUBS_CHECK_PRO_HOME/config/config.yaml" > "$LOG" 2>&1 &
+          PID=$!
+          cleanup() {
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          completed=false
+          for attempt in $(seq 1 420); do
+            if ! kill -0 "$PID" 2>/dev/null; then
+              cat "$LOG"
+              echo "Subs-Check PRO exited before the detection completed."
+              exit 1
+            fi
+            if grep -q '检测完成' "$LOG"; then
+              completed=true
+              break
+            fi
+            sleep 15
+          done
+          if [[ "$completed" != "true" ]]; then
+            tail -n 120 "$LOG"
+            echo "Subs-Check PRO did not finish within the comparison window."
+            exit 1
+          fi
+          test -s "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml"
+          python3 - "$LOG" "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml" "$RUNNER_TEMP/subs-check-pro-metrics.txt" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          output = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
+          def last(pattern):
+              matches = re.findall(pattern, log)
+              return matches[-1] if matches else "not-found"
+          fetched = last(r"已获取节点.*?数量[=:](\\d+)")
+          deduped = last(r"去重后节点.*?数量[=:](\\d+)")
+          available = last(r"可用节点数量[:：]\\s*(\\d+)")
+          exported = len(re.findall(r"^\\s*-\\s+name:", output, re.M))
+          metrics = (
+              f"Subs-Check PRO fetched_nodes={fetched}\\n"
+              f"Subs-Check PRO deduped_nodes={deduped}\\n"
+              f"Subs-Check PRO available_nodes={available}\\n"
+              f"Subs-Check PRO exported_nodes={exported}\\n"
+          )
+          Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
+          print(metrics, end="")
+          PY
+
+      - name: Create comparison report
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/subs-check-pro-comparison
+          REPORT="build/reports/subs-check-pro-comparison/comparison-report.md"
+          KOTLIN="build/reports/subscription-diagnostics/summary.md"
+          {
+            echo "# Subs-Check PRO 对照测试报告"
+            echo
+            echo "- Subs-Check PRO release: v3.6.3"
+            echo "- Subs-Check PRO license: GPL-3.0（仅下载独立发行版运行，未复制其源码）"
+            echo "- Mihomo core: v1.19.34（双方版本一致）"
+            echo "- Input: 同一轮冻结的订阅 URL 清单"
+            echo
+            if [[ -s "$KOTLIN" ]]; then
+              echo "## 当前 Kotlin 流程"
+              cat "$KOTLIN"
+            else
+              echo "## 当前 Kotlin 流程"
+              echo "Kotlin 流程未生成报告。"
+            fi
+            echo
+            echo "## Subs-Check PRO"
+            if [[ -s "$RUNNER_TEMP/subs-check-pro-metrics.txt" ]]; then
+              cat "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+            else
+              echo "Subs-Check PRO 未生成完整指标。"
+            fi
+            echo
+            echo "## 比较口径说明"
+            echo "两边使用相同订阅 URL 清单及 Mihomo 版本，但检测策略不同：当前 Kotlin 流程对协议均衡抽样节点执行 TCP 与真实代理 HTTPS 验证；Subs-Check PRO 按其流水线检测，最多收集 100 个可用节点。因此可比较解析规模和实际产出，但不能把可用节点数视为严格同采样率的胜负结论。"
+          } > "$REPORT"
+
+      - name: Upload comparison artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subs-check-pro-comparison-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/reports/subscription-diagnostics/
+            build/reports/subs-check-pro-comparison/
+            ${{ runner.temp }}/subs-check-pro-metrics.txt
+          if-no-files-found: warn
+          retention-days: 30
