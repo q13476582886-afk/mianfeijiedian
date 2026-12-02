@@ -175,14 +175,14 @@ jobs:
               value = "not-found"
               for line in log.splitlines():
                   if label in line:
-                      numbers = re.findall(r"\\d+", line)
+                      numbers = re.findall(r"\d+", line)
                       if numbers:
                           value = numbers[-1]
               return value
           fetched = last_number("已获取节点")
           deduped = last_number("去重后节点")
           available = last_number("可用节点数量")
-          exported = len(re.findall(r"^\\s*(?:-\\s*)?name\\s*:", output, re.M))
+          exported = len(re.findall(r"^\s*(?:-\s*)?name\s*:", output, re.M))
           metrics = (
               f"Subs-Check PRO fetched_nodes={fetched}\n"
               f"Subs-Check PRO deduped_nodes={deduped}\n"
