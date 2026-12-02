@@ -103,6 +103,8 @@ jobs:
           test -s "$SOURCES"
 
       - name: Run our Kotlin parser and Mihomo sample validation
+        id: kotlin
+        continue-on-error: true
         env:
           RUN_SUBSCRIPTION_INTEGRATION: 'true'
           MIHOMO_BINARY: ${{ runner.temp }}/mihomo
@@ -250,6 +252,7 @@ jobs:
             echo "- Subs-Check PRO license: GPL-3.0（仅下载独立发行版运行，未复制其源码）"
             echo "- Mihomo core: v1.19.34（双方版本一致）"
             echo "- Input: 同一轮冻结的订阅 URL 清单"
+            echo "- Kotlin step outcome: ${{ steps.kotlin.outcome }}"
             echo
             if [[ -s "$KOTLIN" ]]; then
               echo "## 当前 Kotlin 流程"
