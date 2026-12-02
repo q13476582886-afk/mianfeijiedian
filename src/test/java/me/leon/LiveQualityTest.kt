@@ -113,6 +113,18 @@ class LiveQualityTest {
                 "dynamic_urls=${dynamic.size} unique_dynamic_urls=${uniqueDynamicSources} " +
                 "unique_sources=${sources.size} frozen_override=${sourceOverride != null}"
         )
+
+        // Export the exact URL set used by this Kotlin run so the independent
+        // Subs-Check PRO engine can consume the identical frozen inputs.
+        System.getenv("SUBS_CHECK_SOURCE_LIST_EXPORT")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { exportPath ->
+                val target = File(exportPath)
+                target.parentFile?.mkdirs()
+                target.writeText(sources.joinToString("\\n") + "\\n", StandardCharsets.UTF_8)
+                println("SOURCE_LIST_EXPORTED count=${sources.size}")
+            }
+
         assertTrue(sources.isNotEmpty(), "No public subscription source configured")
 
         val rows = sources.map { source ->
