@@ -97,11 +97,21 @@ class LiveQualityTest {
         val sourceListRows = listResults.map { it.row }
         val dynamic = listResults.flatMap { it.urls }
         val uniqueDynamicSources = dynamic.distinct().size
-        val sources = (direct + dynamic).distinct()
+        // Optional frozen input list lets the independent Subs-Check PRO comparison
+        // consume exactly the same subscription URLs in this workflow run.
+        val sourceOverride = System.getenv("SUBS_CHECK_SOURCE_LIST")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path ->
+                File(path).takeIf { it.isFile }?.readLines()
+                    ?.map { it.trim() }
+                    ?.filter(::isHttp)
+                    ?.distinct()
+            }
+        val sources = sourceOverride ?: (direct + dynamic).distinct()
         println(
             "SOURCE_DISCOVERY direct=${direct.size} list_urls=${listUrls.size} " +
                 "dynamic_urls=${dynamic.size} unique_dynamic_urls=${uniqueDynamicSources} " +
-                "unique_sources=${sources.size}"
+                "unique_sources=${sources.size} frozen_override=${sourceOverride != null}"
         )
         assertTrue(sources.isNotEmpty(), "No public subscription source configured")
 
