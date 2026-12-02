@@ -22,7 +22,7 @@ jobs:
   compare-engines:
     name: Compare both engines on one frozen source set
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 90
     steps:
       - name: Check out comparison branch
         uses: actions/checkout@v4
@@ -146,31 +146,60 @@ jobs:
           }
           trap cleanup EXIT
           completed=false
+          seen_checking=false
+          completion_reason="not-finished"
+          STATUS_URL="http://127.0.0.1:8199/api/status"
+          API_KEY="comparison-only-local-key"
           for attempt in $(seq 1 420); do
             if ! kill -0 "$PID" 2>/dev/null; then
+              set +e
+              wait "$PID"
+              EXIT_CODE=$?
+              set -e
+              if [[ "$EXIT_CODE" -eq 0 && -s "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml" ]]; then
+                completed=true
+                completion_reason="process-exited-zero"
+                break
+              fi
               cat "$LOG"
-              echo "Subs-Check PRO exited before the detection completed."
+              echo "Subs-Check PRO exited before a successful result was confirmed (exit=$EXIT_CODE)."
               exit 1
             fi
-            if grep -q '检测完成' "$LOG"; then
-              completed=true
-              break
+
+            STATUS="$(curl --silent --show-error --fail --max-time 5 \
+              -H "X-API-Key: $API_KEY" "$STATUS_URL" 2>/dev/null || true)"
+            if [[ -n "$STATUS" ]]; then
+              CHECKING="$(jq -r '.checking // false' <<< "$STATUS")"
+              if [[ "$CHECKING" == "true" ]]; then
+                seen_checking=true
+              elif [[ "$seen_checking" == "true" ]]; then
+                completed=true
+                completion_reason="api-checking-false"
+                printf '%s\n' "$STATUS" > "$RUNNER_TEMP/subs-check-pro-status.json"
+                echo "Subs-Check PRO reports detection complete through /api/status."
+                break
+              fi
+              if (( attempt % 6 == 0 )); then
+                echo "Subs-Check PRO status: $(jq -c '{checking,fetching,stepName,proxyCount,processed,available,progress,eta,successlimited}' <<< "$STATUS")"
+              fi
             fi
-            sleep 15
+            sleep 10
           done
           if [[ "$completed" != "true" ]]; then
             tail -n 120 "$LOG"
-            echo "Subs-Check PRO did not finish within the comparison window."
+            echo "Subs-Check PRO did not finish within the API polling window."
             exit 1
           fi
+          echo "Subs-Check PRO completion_reason=$completion_reason"
           test -s "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml"
-          python3 - "$LOG" "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml" "$RUNNER_TEMP/subs-check-pro-metrics.txt" <<'PY'
+          python3 - "$LOG" "$SUBS_CHECK_PRO_HOME/output/sub/all.yaml" "$RUNNER_TEMP/subs-check-pro-metrics.txt" "$completion_reason" <<'PY'
           from pathlib import Path
           import re
           import sys
 
           log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
           output = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
+          completion_reason = sys.argv[4]
           def last_number(label):
               value = "not-found"
               for line in log.splitlines():
@@ -185,10 +214,11 @@ jobs:
           exported = len(re.findall(r"^\s*(?:-\s*)?name\s*:", output, re.M))
           metrics = (
               "Subs-Check PRO configured_success_limit=5000\n"
+              f"Subs-Check PRO completion_reason={completion_reason}\n"
               f"Subs-Check PRO fetched_nodes={fetched}\n"
               f"Subs-Check PRO deduped_nodes={deduped}\n"
               f"Subs-Check PRO available_nodes={available}\n"
-              f"Subs-Check PRO exported_nodes={exported}\n"
+              f"Subs-Check PRO exported_name_lines={exported}\n"
           )
           Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
           print(metrics, end="")
@@ -241,5 +271,7 @@ jobs:
             build/reports/subs-check-pro-comparison/
             ${{ runner.temp }}/subs-check-pro-metrics.txt
             ${{ runner.temp }}/subs-check-pro/output/sub/all.yaml
+            ${{ runner.temp }}/subs-check-pro/subs-check-pro.log
+            ${{ runner.temp }}/subs-check-pro-status.json
           if-no-files-found: warn
           retention-days: 30
