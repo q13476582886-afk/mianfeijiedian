@@ -104,7 +104,7 @@ jobs:
               "media-check: false",
               "drop-bad-cf-nodes: false",
               "rename-node: false",
-              "success-limit: 1000",
+              "success-limit: 5000",
               "use-last-result: false",
               "use-history-result: false",
               "sub-urls-retry: 1",
@@ -184,7 +184,7 @@ jobs:
           available = last_number("可用节点数量")
           exported = len(re.findall(r"^\s*(?:-\s*)?name\s*:", output, re.M))
           metrics = (
-              "Subs-Check PRO configured_success_limit=1000\n"
+              "Subs-Check PRO configured_success_limit=5000\n"
               f"Subs-Check PRO fetched_nodes={fetched}\n"
               f"Subs-Check PRO deduped_nodes={deduped}\n"
               f"Subs-Check PRO available_nodes={available}\n"
@@ -228,7 +228,7 @@ jobs:
             fi
             echo
             echo "## 比较口径说明"
-            echo "两边使用相同订阅 URL 清单及 Mihomo 版本，但检测策略不同：当前 Kotlin 流程对协议均衡抽样节点执行 TCP 与真实代理 HTTPS 验证；Subs-Check PRO 按其流水线检测，最多收集 100 个可用节点。因此可比较解析规模和实际产出，但不能把可用节点数视为严格同采样率的胜负结论。"
+            echo "两边使用相同订阅 URL 清单及 Mihomo 版本，但检测策略不同：当前 Kotlin 流程对协议均衡抽样节点执行 TCP 与真实代理 HTTPS 验证；Subs-Check PRO 按其流水线检测，最多收集 5000 个可用节点；若实际可用数达到 5000，则该数仍是受上限截断的下界。因此可比较解析规模和实际产出，但不能把可用节点数视为严格同采样率的胜负结论。"
           } > "$REPORT"
 
       - name: Upload comparison artifacts
