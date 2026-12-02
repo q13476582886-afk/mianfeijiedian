@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: subs-check-pro-comparison
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   compare-engines:
@@ -51,64 +51,13 @@ jobs:
           chmod 0755 "$BINARY"
           "$BINARY" -v
 
-      - name: Freeze the exact 232-source input set
-        shell: bash
-        run: |
-          set -euo pipefail
-          DYNAMIC="$RUNNER_TEMP/dynamic-sources.txt"
-          SOURCES="$RUNNER_TEMP/frozen-subscription-sources.txt"
-          : > "$DYNAMIC"
-          while IFS= read -r url; do
-            url="${url%%#*}"
-            [[ -z "$url" || "$url" == \#* ]] && continue
-            curl --fail --location --silent --show-error --retry 2 \
-              --connect-timeout 8 --max-time 30 \
-              -A "mianfeijiedian-quality-comparison/1.0" "$url" >> "$DYNAMIC"
-            printf '\n' >> "$DYNAMIC"
-          done < sub/pool/sublists
-          python3 - "$RUNNER_TEMP" "$SOURCES" <<'PY'
-          from datetime import datetime
-          from pathlib import Path
-          from zoneinfo import ZoneInfo
-          import sys
-
-          root = Path(".")
-          runner_temp = Path(sys.argv[1])
-          target = Path(sys.argv[2])
-          now = datetime.now(ZoneInfo("Asia/Shanghai"))
-          replacements = {
-              "{YYYY}": now.strftime("%Y"),
-              "{MM}": now.strftime("%m"),
-              "{M}": str(now.month),
-              "{DD}": now.strftime("%d"),
-              "{D}": str(now.day),
-          }
-          candidates = []
-          for file in (root / "sub/pool/subs", runner_temp / "dynamic-sources.txt"):
-              for raw in file.read_text(encoding="utf-8").splitlines():
-                  value = raw.strip()
-                  if not value or value.startswith("#"):
-                      continue
-                  for token, replacement in replacements.items():
-                      value = value.replace(token, replacement)
-                  if value.startswith(("http://", "https://")):
-                      candidates.append(value)
-          unique = list(dict.fromkeys(candidates))
-          if not unique:
-              raise SystemExit("No subscription URLs were frozen")
-          target.write_text("\n".join(unique) + "\n", encoding="utf-8")
-          print(f"Frozen subscription sources: {len(unique)}")
-          print(f"Dynamic source-list URLs fetched: 2")
-          PY
-          test -s "$SOURCES"
-
       - name: Run our Kotlin parser and Mihomo sample validation
         id: kotlin
         continue-on-error: true
         env:
           RUN_SUBSCRIPTION_INTEGRATION: 'true'
           MIHOMO_BINARY: ${{ runner.temp }}/mihomo
-          SUBS_CHECK_SOURCE_LIST: ${{ runner.temp }}/frozen-subscription-sources.txt
+          SUBS_CHECK_SOURCE_LIST_EXPORT: ${{ runner.temp }}/frozen-subscription-sources.txt
         run: ./gradlew --no-daemon test --tests 'me.leon.LiveQualityTest'
 
       - name: Download pinned Subs-Check PRO release
@@ -137,6 +86,8 @@ jobs:
           import sys
 
           sources = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          if len(sources) < 100:
+              raise SystemExit(f"Frozen source set unexpectedly small: {len(sources)}")
           output_dir = sys.argv[3]
           lines = [
               "print-progress: false",
@@ -220,13 +171,18 @@ jobs:
 
           log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
           output = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
-          def last(pattern):
-              matches = re.findall(pattern, log)
-              return matches[-1] if matches else "not-found"
-          fetched = last(r"已获取节点.*?数量[=:](\d+)")
-          deduped = last(r"去重后节点.*?数量[=:](\d+)")
-          available = last(r"可用节点数量[:：]\s*(\d+)")
-          exported = len(re.findall(r"^\s*-\s+name:", output, re.M))
+          def last_number(label):
+              value = "not-found"
+              for line in log.splitlines():
+                  if label in line:
+                      numbers = re.findall(r"\\d+", line)
+                      if numbers:
+                          value = numbers[-1]
+              return value
+          fetched = last_number("已获取节点")
+          deduped = last_number("去重后节点")
+          available = last_number("可用节点数量")
+          exported = len(re.findall(r"^\\s*(?:-\\s*)?name\\s*:", output, re.M))
           metrics = (
               f"Subs-Check PRO fetched_nodes={fetched}\n"
               f"Subs-Check PRO deduped_nodes={deduped}\n"
@@ -251,7 +207,8 @@ jobs:
             echo "- Subs-Check PRO release: v3.6.3"
             echo "- Subs-Check PRO license: GPL-3.0（仅下载独立发行版运行，未复制其源码）"
             echo "- Mihomo core: v1.19.34（双方版本一致）"
-            echo "- Input: 同一轮冻结的订阅 URL 清单"
+            echo "- Input: Kotlin 流程实际发现并导出的同一份 URL 清单"
+            echo "- Frozen subscription URLs: $(wc -l < "$RUNNER_TEMP/frozen-subscription-sources.txt")"
             echo "- Kotlin step outcome: ${{ steps.kotlin.outcome }}"
             echo
             if [[ -s "$KOTLIN" ]]; then
