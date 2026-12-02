@@ -1,0 +1,116 @@
+name: Auto update verified subscriptions
+
+on:
+  push:
+    branches:
+      - feature/multi-source-reliability
+    paths:
+      - '.github/workflows/auto-publish-subscriptions.yml'
+      - 'src/**'
+      - 'sub/pool/**'
+      - 'build.gradle'
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-verified-subscriptions
+  cancel-in-progress: false
+
+jobs:
+  collect-verify-publish:
+    name: Collect, verify, and publish subscriptions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install pinned Mihomo core
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="1.19.34"
+          ARCHIVE="$RUNNER_TEMP/mihomo-linux-amd64.gz"
+          BINARY="$RUNNER_TEMP/mihomo"
+          curl --fail --location --silent --show-error \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v${VERSION}/mihomo-linux-amd64-v1-v${VERSION}.gz" \
+            --output "$ARCHIVE"
+          echo "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  $ARCHIVE" | sha256sum --check
+          gzip --decompress --stdout "$ARCHIVE" > "$BINARY"
+          chmod 0755 "$BINARY"
+          "$BINARY" -v
+
+      - name: Fetch, parse, and verify real proxy connections
+        env:
+          RUN_SUBSCRIPTION_INTEGRATION: 'true'
+          MIHOMO_BINARY: ${{ runner.temp }}/mihomo
+        run: ./gradlew --no-daemon test --tests 'me.leon.LiveQualityTest'
+
+      - name: Validate generated Clash subscription
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="build/reports/subscription-diagnostics"
+          test -s "$DIR/clash.yaml"
+          grep -q '^proxies:' "$DIR/clash.yaml"
+          grep -Eq 'Mihomo protocol \+ HTTPS verified: [1-9][0-9]*' "$DIR/summary.md"
+          echo "Clash output contains at least one verified proxy."
+
+      - name: Publish latest verified subscriptions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p feed
+          cp build/reports/subscription-diagnostics/clash.yaml feed/clash-latest.yaml
+          cp build/reports/subscription-diagnostics/summary.md feed/latest-quality-report.md
+          if [[ -s build/reports/subscription-diagnostics/v2ray.txt ]]; then
+            cp build/reports/subscription-diagnostics/v2ray.txt feed/v2ray-latest.txt
+          else
+            rm -f feed/v2ray-latest.txt
+            echo "No V2Ray-compatible node passed verification; stale V2Ray output removed."
+          fi
+          {
+            echo "{"
+            echo "  \"updated_at_utc\": \"$(date -u +'%Y-%m-%dT%H:%M:%SZ')\","
+            echo "  \"source_commit\": \"${GITHUB_SHA}\","
+            echo "  \"run_id\": \"${GITHUB_RUN_ID}\""
+            echo "}"
+          } > feed/latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- feed/
+          if git diff --cached --quiet; then
+            echo "Published files are unchanged; no commit needed."
+            exit 0
+          fi
+          git commit -m "chore: publish verified subscriptions [skip ci]"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH_HEADER" push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-subscriptions-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/reports/subscription-diagnostics/
+          if-no-files-found: warn
+          retention-days: 30

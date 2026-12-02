@@ -9,17 +9,34 @@ import java.nio.charset.Charset
 class SpeedTest {
     @Test
     fun exec() {
-        val config = "litespeed/config.json".toFile().absoluteFile
         if (!NODE_OK.toFile().exists()) {
-            println("---------------------- error")
+            println("skip LiteSpeed benchmark: no filtered node list found")
             return
         }
+
+        val executable =
+            listOf("litespeed/lite", "litespeed/lite.exe")
+                .map { it.toFile().absoluteFile }
+                .firstOrNull { it.isFile }
+        if (executable == null) {
+            println("skip LiteSpeed benchmark: optional executable not found under litespeed/")
+            return
+        }
+
+        val config = "litespeed/config.json".toFile().absoluteFile
+        config.parentFile.mkdirs()
         config.writeBytes(LiteSpeedConfig(NODE_OK).toJson().toByteArray())
         val nodes = mutableMapOf<Int, String>()
         val oks = mutableListOf<Int>()
 
         val process =
-            Runtime.getRuntime().exec("litespeed/lite --config litespeed/config.json --test Leon")
+            ProcessBuilder(
+                executable.absolutePath,
+                "--config",
+                config.absolutePath,
+                "--test",
+                "Leon",
+            ).start()
 
         process.errorStream.bufferedReader(Charset.defaultCharset()).use {
             it.forEachLine {

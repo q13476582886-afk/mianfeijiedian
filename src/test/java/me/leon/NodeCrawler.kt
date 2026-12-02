@@ -14,8 +14,6 @@ class NodeCrawler {
 
     private val onlyGenerateAll = true
 
-    private val maps = linkedMapOf<String, LinkedHashSet<Sub>>()
-
     private val typeMapper = mapOf(
         SS::class.java to (NODE_SS to "ss节点: "),
         SSR::class.java to (NODE_SSR to "ssr节点: "),
@@ -39,90 +37,122 @@ class NodeCrawler {
     @Test
     @Disabled
     fun crawlNodes() {
-        val format = SimpleDateFormat("YYYYMMddHH").apply {
-            timeZone = TimeZone.getTimeZone("Asia/Shanghai")
-        }.format(Date())
+        // Use calendar year yyyy; week-based YYYY can be wrong around New Year.
+        val format =
+            SimpleDateFormat("yyyyMMddHH").apply {
+                timeZone = TimeZone.getTimeZone("Asia/Shanghai")
+            }.format(Date())
         val prefix = format.substring(4)
-        val yyyy =format.substring(0,4)
+        val yyyy = format.substring(0, 4)
         val mm = prefix.substring(0, 2)
         val m = mm.trimStart('0')
         val dd = prefix.substring(2, 4)
         val d = dd.trimStart('0')
 
-        val mergeSubs = mergeAllNodesUrl()
-        println(mergeSubs.size)
-        val countryMap = mutableMapOf<String, Int>()
-        val errorList = mutableListOf<String>()
-        POOL.writeLine()
-        runBlocking {
-            mergeSubs.map { sub ->
-                sub to
-                        async(DISPATCHER) {
-                            runCatching {
-                                val uri = sub.replace(MONTH, mm)
-                                    .replace(MONTH1, m)
-                                    .replace(DAY, dd)
-                                    .replace(DAY1, d)
-                                    .replace(YEAR, yyyy)
-                                Parser.parseFromSub(uri).also {
-                                    println("$uri ${it.size}")
-                                    if (it.isEmpty()) {
-                                        errorList.add(uri)
-                                    }
-                                }
+        val sources = mergeAllNodesUrl()
+        println("订阅来源数量: ${sources.size}")
+
+        // Keep each source result separately so one failed source cannot hide the others.
+        val sourceResults =
+            runBlocking {
+                sources
+                    .map { source ->
+                        source to
+                            async(DISPATCHER) {
+                                val uri =
+                                    source
+                                        .replace(YEAR, yyyy)
+                                        .replace(MONTH, mm)
+                                        .replace(MONTH1, m)
+                                        .replace(DAY, dd)
+                                        .replace(DAY1, d)
+                                val startedAt = System.currentTimeMillis()
+                                val nodes =
+                                    runCatching { Parser.parseFromSub(uri) }
+                                        .onFailure {
+                                            println("订阅源抓取失败: ${sourceLabel(source)} - ${it.message}")
+                                        }
+                                        .getOrElse { linkedSetOf() }
+                                SourceResult(
+                                    source = source,
+                                    nodes = nodes,
+                                    elapsedMs = System.currentTimeMillis() - startedAt,
+                                )
                             }
-                                .getOrElse {
-                                    println("___parse failed $sub  ${it.message}")
-                                    linkedSetOf()
-                                }
-                        }
+                    }
+                    .map { it.second.await() }
             }
-                .map { it.first to it.second.await() }
-                .fold(linkedSetOf<Sub>()) { acc, linkedHashSet ->
-                    maps[linkedHashSet.first] = linkedHashSet.second
-                    acc.apply { acc.addAll(linkedHashSet.second) }
-                }
-                .also { nodeCount = it.size }
-                .filterNot { it.methodUnSupported() }
-                .map { it to async(DISPATCHER) { it.SERVER.quickConnect(it.serverPort, 2000) } }
-                .filter { it.second.await() > -1 }
-                .map {
-                    it.first.apply {
-                        with(this.ipCountryZh()) {
-                            countryMap[this] = countryMap.getOrDefault(this, 0) + 1
-                            name = "${this}_$prefix${"%03d".format(countryMap[this])}"
-                        }
+
+        sourceResults.forEach { result ->
+            println(
+                "${sourceLabel(result.source)}: ${result.nodes.size} 个节点, ${result.elapsedMs} ms"
+            )
+        }
+
+        val mergedNodes =
+            sourceResults
+                .flatMap { it.nodes }
+                .distinctBy { it.connectionKey() }
+        val totalNodeCount = mergedNodes.size
+
+        val tcpPassed =
+            runBlocking {
+                mergedNodes
+                    .filterNot { it.methodUnSupported() }
+                    .map { node ->
+                        node to async(DISPATCHER) { node.SERVER.quickConnect(node.serverPort, 2000) }
+                    }
+                    .filter { it.second.await() > -1 }
+                    .map { it.first }
+            }
+
+        val countryMap = mutableMapOf<String, Int>()
+        val validNodes =
+            tcpPassed
+                .map { node ->
+                    node.apply {
+                        val country = ipCountryZh()
+                        countryMap[country] = countryMap.getOrDefault(country, 0) + 1
+                        name = "${country}_$prefix${"%03d".format(countryMap[country])}"
                     }
                 }
                 .sortedBy { it.name }
-                .also {
-                    NODE_OK.writeLine(it.joinToString("\n") { it.toUri() }, false)
-                    // 2.筛选可用节点
-                    println("有效节点: ${it.size}")
-                    nodeInfo.writeLine("更新时间${timeStamp()}\r\n", false)
-                    nodeInfo.writeLine("${System.lineSeparator()}**总订阅: $subCount**")
-                    nodeInfo.writeLine("**总节点: $nodeCount**")
 
-                    it.filterIsInstance<Vless>()
-                        .groupBy { it.javaClass }
-                        .forEach { (clazz, subList) ->
-                            subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
-                            val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
-                            NODE_VLESS.writeLine()
-                            writeData(clazz, data, subList)
-                        }
-                    it.filterIsInstance<Hysteria2>()
-                        .groupBy { it.javaClass }
-                        .forEach { (clazz, subList) ->
-                            subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
-                            val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
-                            NODE_HYS2.writeLine()
-                            writeData(clazz, data, subList)
-                        }
-                }
-        }
+        NODE_OK.writeLine(validNodes.joinToString("\n") { it.toUri() }, false)
 
-        println("_________________ \n${errorList.joinToString(System.lineSeparator())}")
+        println("合并去重后节点: $totalNodeCount")
+        println("TCP 连通节点: ${validNodes.size}")
+        nodeInfo.writeLine("更新时间${timeStamp()}\r\n", false)
+        nodeInfo.writeLine("**总订阅来源: ${sources.size}**")
+        nodeInfo.writeLine("**成功解析来源: ${sourceResults.count { it.nodes.isNotEmpty() }}**")
+        nodeInfo.writeLine("**合并去重后节点: $totalNodeCount**")
+        nodeInfo.writeLine("**TCP 筛选后节点: ${validNodes.size}**")
+        writeSourceReport(sourceResults)
+
+        validNodes
+            .filterIsInstance<Vless>()
+            .groupBy { it.javaClass }
+            .forEach { (clazz, subList) ->
+                subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
+                val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
+                NODE_VLESS.writeLine()
+                writeData(clazz, data, subList)
+            }
+        validNodes
+            .filterIsInstance<Hysteria2>()
+            .groupBy { it.javaClass }
+            .forEach { (clazz, subList) ->
+                subList.firstOrNull()?.run { name = CUSTOM_INFO + name }
+                val data = subList.joinToString("\n") { it.toUri() }.b64Encode()
+                NODE_HYS2.writeLine()
+                writeData(clazz, data, subList)
+            }
+
+        val failedSources = sourceResults.filter { it.nodes.isEmpty() }.map { sourceLabel(it.source) }
+        println(
+            "无有效节点的来源（可能失效、超时或格式不兼容）：\n" +
+                failedSources.joinToString(System.lineSeparator())
+        )
     }
 
     private fun nodeGroup() {
@@ -162,32 +192,68 @@ class NodeCrawler {
         }
     }
 
-    private fun mergeAllNodesUrl(): HashSet<String> {
-        val sub1 = "$ROOT/pool/subs".readLines()
-        val sublist = "$ROOT/pool/sublists".readLines()
-        val sub2 =
-            sublist
-                .map { it.readFromNet() }
-                .flatMap { it.split("\r\n|\n".toRegex()) }
-                .distinct()
-                .filterNot { it.startsWith("#") || it.trim().isEmpty() }
-                .also {
-                    println(it)
-                    println("after ${it.size}")
-                }
-        val mergeSubs = (sub1 + sub2)
-            .filterNot { it.trim().startsWith("#") || it.trim().isEmpty() }
-            .toHashSet()
-            .also { println("共有订阅源：${it.size.also { subCount = it }}") }
+    private data class SourceResult(
+        val source: String,
+        val nodes: LinkedHashSet<Sub>,
+        val elapsedMs: Long,
+    )
 
-        return mergeSubs
+    private fun mergeAllNodesUrl(): LinkedHashSet<String> {
+        val directSources = "$ROOT/pool/subs".readLines()
+        val sourceLists = "$ROOT/pool/sublists".readLines()
+
+        // Read each dynamic source list independently; one bad list must not stop the rest.
+        val discoveredSources =
+            sourceLists
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("https://") || it.startsWith("http://") }
+                .flatMap { listUrl ->
+                    runCatching { listUrl.readFromNet() }
+                        .onFailure {
+                            println("来源列表读取失败: ${sourceLabel(listUrl)} - ${it.message}")
+                        }
+                        .getOrDefault("")
+                        .lineSequence()
+                }
+                .toList()
+
+        return (directSources + discoveredSources)
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("https://") || it.startsWith("http://") }
+            .filterNot { it.startsWith("#") }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toCollection(linkedSetOf())
+            .also { println("合并后的唯一订阅源: ${it.size}") }
+    }
+
+    /** Never print query strings: third-party URLs may include subscription tokens. */
+    private fun sourceLabel(source: String): String =
+        runCatching {
+            java.net.URI(source).let { "${it.host.orEmpty()}${it.path.orEmpty()}" }
+        }
+            .getOrDefault("unrecognized-source")
+            .take(140)
+
+    private fun writeSourceReport(results: List<SourceResult>) {
+        nodeInfo.writeLine("\n### 订阅来源抓取统计")
+        nodeInfo.writeLine("| 来源 | 解析节点数 | 耗时 | 结果 |")
+        nodeInfo.writeLine("|---|---:|---:|---|")
+        results
+            .sortedByDescending { it.nodes.size }
+            .forEach { result ->
+                val status = if (result.nodes.isNotEmpty()) "成功" else "失败/无有效节点"
+                nodeInfo.writeLine(
+                    "| ${sourceLabel(result.source)} | ${result.nodes.size} | ${result.elapsedMs} ms | $status |"
+                )
+            }
     }
 
     companion object {
         private val nodeInfo = "$ROOT/info.md"
         const val CUSTOM_INFO = "防失效github SubCrawler"
-        private var subCount = 0
-        private var nodeCount = 0
         private const val YEAR = "{YYYY}"
         private const val MONTH = "{MM}"
         private const val DAY = "{DD}"

@@ -1,0 +1,32 @@
+proxies:
+- name: verified-001
+  server: 23.94.78.254
+  port: 443
+  type: hysteria2
+  password: 8JyKbwVKjhMSF8b1WjuIpImoXKUCfn6
+  sni: dl2.yuanshicheng.com
+  servername: dl2.yuanshicheng.com
+  skip-cert-verify: true
+- name: verified-002
+  server: 138.124.86.230
+  port: 48115
+  type: vless
+  uuid: b2fe1fa4-6a79-4938-a3f4-63b54ae7f16b
+  tls: true
+  servername: 138-124-86-230.sslip.io
+  client-fingerprint: chrome
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 138-124-86-230-sslip-io
+- name: verified-003
+  server: 47.244.120.197
+  port: 44867
+  type: vmess
+  uuid: 845e6b08-2919-4290-ade0-5dc7dcea59ca
+  alterId: 0
+  cipher: auto
+  network: ws
+  ws-opts:
+    path: /arki
+    headers:
+      Host: 47.244.120.197
