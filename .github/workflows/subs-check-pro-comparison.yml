@@ -146,7 +146,8 @@ jobs:
           }
           trap cleanup EXIT
           completed=false
-          seen_checking=false
+          seen_activity=false
+          settled_polls=0
           completion_reason="not-finished"
           STATUS_URL="http://127.0.0.1:8199/api/status"
           API_KEY="comparison-only-local-key"
@@ -170,14 +171,22 @@ jobs:
               -H "X-API-Key: $API_KEY" "$STATUS_URL" 2>/dev/null || true)"
             if [[ -n "$STATUS" ]]; then
               CHECKING="$(jq -r '.checking // false' <<< "$STATUS")"
-              if [[ "$CHECKING" == "true" ]]; then
-                seen_checking=true
-              elif [[ "$seen_checking" == "true" ]]; then
-                completed=true
-                completion_reason="api-checking-false"
-                printf '%s\n' "$STATUS" > "$RUNNER_TEMP/subs-check-pro-status.json"
-                echo "Subs-Check PRO reports detection complete through /api/status."
-                break
+              FETCHING="$(jq -r '.fetching // false' <<< "$STATUS")"
+              ETA="$(jq -r '.eta // -1' <<< "$STATUS")"
+              if [[ "$CHECKING" == "true" || "$FETCHING" == "true" ]]; then
+                seen_activity=true
+                settled_polls=0
+              elif [[ "$seen_activity" == "true" && "$ETA" =~ ^[0-9]+$ && "$ETA" -eq 0 ]]; then
+                settled_polls=$((settled_polls + 1))
+                if (( settled_polls >= 3 )); then
+                  completed=true
+                  completion_reason="api-idle-stable-3-polls"
+                  printf '%s\\n' "$STATUS" > "$RUNNER_TEMP/subs-check-pro-status.json"
+                  echo "Subs-Check PRO reports fetching/checking idle for three consecutive polls."
+                  break
+                fi
+              else
+                settled_polls=0
               fi
               if (( attempt % 6 == 0 )); then
                 echo "Subs-Check PRO status: $(jq -c '{checking,fetching,stepName,proxyCount,processed,available,progress,eta,successlimited}' <<< "$STATUS")"
@@ -223,6 +232,20 @@ jobs:
           Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
           print(metrics, end="")
           PY
+          OUTPUT_YAML="$SUBS_CHECK_PRO_HOME/output/sub/all.yaml"
+          UTF8_STATUS="invalid"
+          if iconv -f UTF-8 -t UTF-8 "$OUTPUT_YAML" >/dev/null 2>&1; then
+            UTF8_STATUS="valid"
+          fi
+          {
+            echo "Subs-Check PRO export_utf8=$UTF8_STATUS"
+            if [[ "$UTF8_STATUS" == "valid" ]]; then
+              echo "Subs-Check PRO export_mihomo_config_test=not-run (all.yaml is a proxy fragment, not a complete profile)"
+            else
+              echo "Subs-Check PRO export_mihomo_config_test=blocked-by-invalid-utf8"
+            fi
+          } >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+          cat "$RUNNER_TEMP/subs-check-pro-metrics.txt"
 
       - name: Create comparison report
         if: always()
@@ -255,6 +278,15 @@ jobs:
               cat "$RUNNER_TEMP/subs-check-pro-metrics.txt"
             else
               echo "Subs-Check PRO 未生成完整指标。"
+            fi
+            echo
+            echo "## 导出文件完整性"
+            if grep -q 'export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
+              echo "Subs-Check PRO 的 all.yaml 通过 UTF-8 字节检查；该文件是代理片段，不等同于完整 Mihomo 配置的启动验证。"
+            elif grep -q 'export_utf8=invalid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
+              echo "警告：Subs-Check PRO 的 all.yaml 含无效 UTF-8 字节；API 可用数与导出 name 行数可对上，但该文件不能直接视为有效的标准 YAML 订阅文件。"
+            else
+              echo "未能完成 all.yaml 的 UTF-8 完整性检查。"
             fi
             echo
             echo "## 比较口径说明"
