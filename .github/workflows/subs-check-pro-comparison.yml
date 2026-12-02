@@ -104,7 +104,7 @@ jobs:
               "media-check: false",
               "drop-bad-cf-nodes: false",
               "rename-node: false",
-              "success-limit: 100",
+              "success-limit: 1000",
               "use-last-result: false",
               "use-history-result: false",
               "sub-urls-retry: 1",
@@ -184,10 +184,11 @@ jobs:
           available = last_number("可用节点数量")
           exported = len(re.findall(r"^\s*(?:-\s*)?name\s*:", output, re.M))
           metrics = (
-              f"Subs-Check PRO fetched_nodes={fetched}\n"
-              f"Subs-Check PRO deduped_nodes={deduped}\n"
-              f"Subs-Check PRO available_nodes={available}\n"
-              f"Subs-Check PRO exported_nodes={exported}\n"
+              "Subs-Check PRO configured_success_limit=1000\\n"
+              f"Subs-Check PRO fetched_nodes={fetched}\\n"
+              f"Subs-Check PRO deduped_nodes={deduped}\\n"
+              f"Subs-Check PRO available_nodes={available}\\n"
+              f"Subs-Check PRO exported_nodes={exported}\\n"
           )
           Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
           print(metrics, end="")
