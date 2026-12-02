@@ -275,8 +275,12 @@ class LiveQualityTest {
     }
 
     private fun balanced(nodes: List<Sub>, limit: Int): List<Sub> {
+        // Hash ordering removes dependence on source-file order, so the TCP sample
+        // is not repeatedly dominated by whichever subscription appears first.
         val groups = nodes.filterNot { it is NoSub || it.methodUnSupported() }
-            .groupBy { protocol(it) }.toSortedMap()
+            .groupBy { protocol(it) }
+            .mapValues { (_, values) -> values.sortedBy(::candidateRank) }
+            .toSortedMap()
         val index = groups.keys.associateWith { 0 }.toMutableMap()
         val chosen = mutableListOf<Sub>()
         while (chosen.size < limit) {
@@ -293,6 +297,11 @@ class LiveQualityTest {
         }
         return chosen
     }
+
+    private fun candidateRank(node: Sub): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(node.connectionKey().toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun protocol(n: Sub) = when (n) {
         is V2ray -> "vmess"
