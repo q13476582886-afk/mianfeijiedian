@@ -121,7 +121,7 @@ class LiveQualityTest {
             ?.let { exportPath ->
                 val target = File(exportPath)
                 target.parentFile?.mkdirs()
-                target.writeText(sources.joinToString("\\n") + "\\n", StandardCharsets.UTF_8)
+                target.writeText(sources.joinToString("\n") + "\n", StandardCharsets.UTF_8)
                 println("SOURCE_LIST_EXPORTED count=${sources.size}")
             }
 
