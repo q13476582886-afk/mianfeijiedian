@@ -181,7 +181,8 @@ jobs:
                 if (( settled_polls >= 3 )); then
                   completed=true
                   completion_reason="api-idle-stable-3-polls"
-                  printf '%s\\n' "$STATUS" > "$RUNNER_TEMP/subs-check-pro-status.json"
+                  printf '%s\n' "$STATUS"
+                  jq -e . "$RUNNER_TEMP/subs-check-pro-status.json" >/dev/null
                   echo "Subs-Check PRO reports fetching/checking idle for three consecutive polls."
                   break
                 fi
@@ -221,6 +222,7 @@ jobs:
           deduped = last_number("去重后节点")
           available = last_number("可用节点数量")
           exported = len(re.findall(r"^\s*(?:-\s*)?name\s*:", output, re.M))
+          count_match = str(exported) == available
           metrics = (
               "Subs-Check PRO configured_success_limit=5000\n"
               f"Subs-Check PRO completion_reason={completion_reason}\n"
@@ -228,6 +230,7 @@ jobs:
               f"Subs-Check PRO deduped_nodes={deduped}\n"
               f"Subs-Check PRO available_nodes={available}\n"
               f"Subs-Check PRO exported_name_lines={exported}\n"
+              f"Subs-Check PRO available_export_count_match={str(count_match).lower()}\n"
           )
           Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
           print(metrics, end="")
@@ -240,7 +243,17 @@ jobs:
           {
             echo "Subs-Check PRO export_utf8=$UTF8_STATUS"
             if [[ "$UTF8_STATUS" == "valid" ]]; then
-              echo "Subs-Check PRO export_mihomo_config_test=not-run (all.yaml is a proxy fragment, not a complete profile)"
+              PROFILE="$RUNNER_TEMP/subs-check-pro-mihomo-test.yaml"
+              {
+                printf 'mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n'
+                cat "$OUTPUT_YAML"
+              } > "$PROFILE"
+              if "$RUNNER_TEMP/mihomo" -t -f "$PROFILE" > "$RUNNER_TEMP/subs-check-pro-mihomo-test.log" 2>&1; then
+                echo "Subs-Check PRO export_mihomo_config_test=passed"
+              else
+                echo "Subs-Check PRO export_mihomo_config_test=failed"
+                tail -n 30 "$RUNNER_TEMP/subs-check-pro-mihomo-test.log"
+              fi
             else
               echo "Subs-Check PRO export_mihomo_config_test=blocked-by-invalid-utf8"
             fi
