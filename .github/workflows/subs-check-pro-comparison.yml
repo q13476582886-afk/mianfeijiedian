@@ -235,73 +235,6 @@ jobs:
           Path(sys.argv[3]).write_text(metrics, encoding="utf-8")
           print(metrics, end="")
           PY
-          OUTPUT_YAML="$SUBS_CHECK_PRO_HOME/output/sub/all.yaml"
-          NORMALIZED_YAML="$SUBS_CHECK_PRO_HOME/output/sub/all.normalized.yaml"
-          # Preserve valid UTF-8; convert malformed byte pairs only when they are
-          # valid GB18030 characters. Refuse lossy or ambiguous repairs.
-          python3 - "$OUTPUT_YAML" "$NORMALIZED_YAML" "$RUNNER_TEMP/subs-check-pro-normalize-count.txt" <<'PY'
-          from pathlib import Path
-          import sys
-
-          source = Path(sys.argv[1]).read_bytes()
-          output = []
-          replacements = 0
-          i = 0
-          while i < len(source):
-              try:
-                  output.append(source[i:].decode("utf-8"))
-                  i = len(source)
-              except UnicodeDecodeError as exc:
-                  valid_end = i + exc.start
-                  if valid_end > i:
-                      output.append(source[i:valid_end].decode("utf-8"))
-                  bad = valid_end
-                  converted = None
-                  for width in (2, 4):
-                      try:
-                          candidate = source[bad:bad + width].decode("gb18030")
-                          if len(candidate) == 1:
-                              converted = (width, candidate)
-                              break
-                      except UnicodeDecodeError:
-                          pass
-                  if converted is None:
-                      raise SystemExit(f"Unrecognized malformed UTF-8 at byte offset {bad}; refusing lossy export")
-                  width, character = converted
-                  output.append(character)
-                  replacements += 1
-                  i = bad + width
-
-          encoded = "".join(output).encode("utf-8")
-          encoded.decode("utf-8")
-          Path(sys.argv[2]).write_bytes(encoded)
-          Path(sys.argv[3]).write_text(str(replacements) + "\n", encoding="ascii")
-          print(f"Subs-Check PRO export_encoding_repairs={replacements}")
-          PY
-          echo "Subs-Check PRO export_encoding_repairs=$(cat "$RUNNER_TEMP/subs-check-pro-normalize-count.txt")" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
-          UTF8_STATUS="invalid"
-          if iconv -f UTF-8 -t UTF-8 "$NORMALIZED_YAML" >/dev/null 2>&1; then
-            UTF8_STATUS="valid"
-          fi
-          {
-            echo "Subs-Check PRO export_utf8=$UTF8_STATUS"
-            if [[ "$UTF8_STATUS" == "valid" ]]; then
-              PROFILE="$RUNNER_TEMP/subs-check-pro-mihomo-test.yaml"
-              {
-                printf 'mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n'
-                cat "$NORMALIZED_YAML"
-              } > "$PROFILE"
-              if "$RUNNER_TEMP/mihomo" -t -f "$PROFILE" > "$RUNNER_TEMP/subs-check-pro-mihomo-test.log" 2>&1; then
-                echo "Subs-Check PRO export_mihomo_config_test=passed"
-              else
-                echo "Subs-Check PRO export_mihomo_config_test=failed"
-                tail -n 30 "$RUNNER_TEMP/subs-check-pro-mihomo-test.log"
-              fi
-            else
-              echo "Subs-Check PRO export_mihomo_config_test=blocked-by-invalid-utf8"
-            fi
-          } >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
-          cat "$RUNNER_TEMP/subs-check-pro-metrics.txt"
 
       - name: Normalize mixed-encoding export and validate with Mihomo
         if: always()
@@ -410,12 +343,12 @@ jobs:
             if [[ -s "$RUNNER_TEMP/subs-check-pro-metrics.txt" ]]; then
               grep -E 'export_utf8=|raw_export_utf8=|normalized_export_utf8=|export_mihomo_config_test=|available_export_count_match=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
             fi
-            if grep -q 'export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
-              echo "Subs-Check PRO 的 all.yaml 通过 UTF-8 字节检查；该文件是代理片段，不等同于完整 Mihomo 配置的启动验证。"
-            elif grep -q 'export_utf8=invalid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
-              echo "警告：Subs-Check PRO 的 all.yaml 含无效 UTF-8 字节；API 可用数与导出 name 行数可对上，但该文件不能直接视为有效的标准 YAML 订阅文件。"
+            if grep -q 'normalized_export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null && grep -q 'export_mihomo_config_test=passed' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
+              echo "原始 all.yaml 的编码状态以 raw_export_utf8 为准；规范化副本通过 UTF-8 检查及 Mihomo 配置检查。原始文件保留用于审计，规范化副本才是本轮验证通过的导出文件。"
+            elif grep -q 'raw_export_utf8=invalid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
+              echo "警告：原始 all.yaml 含无效 UTF-8 字节，且规范化副本未能通过完整检查。"
             else
-              echo "未能完成 all.yaml 的 UTF-8 完整性检查。"
+              echo "未能完成导出文件的 UTF-8 与 Mihomo 完整性检查。"
             fi
             echo
             echo "## 比较口径说明"
