@@ -236,8 +236,51 @@ jobs:
           print(metrics, end="")
           PY
           OUTPUT_YAML="$SUBS_CHECK_PRO_HOME/output/sub/all.yaml"
+          NORMALIZED_YAML="$SUBS_CHECK_PRO_HOME/output/sub/all.normalized.yaml"
+          # Preserve valid UTF-8; convert malformed byte pairs only when they are
+          # valid GB18030 characters. Refuse lossy or ambiguous repairs.
+          python3 - "$OUTPUT_YAML" "$NORMALIZED_YAML" "$RUNNER_TEMP/subs-check-pro-normalize-count.txt" <<'PY'
+          from pathlib import Path
+          import sys
+
+          source = Path(sys.argv[1]).read_bytes()
+          output = []
+          replacements = 0
+          i = 0
+          while i < len(source):
+              try:
+                  output.append(source[i:].decode("utf-8"))
+                  i = len(source)
+              except UnicodeDecodeError as exc:
+                  valid_end = i + exc.start
+                  if valid_end > i:
+                      output.append(source[i:valid_end].decode("utf-8"))
+                  bad = valid_end
+                  converted = None
+                  for width in (2, 4):
+                      try:
+                          candidate = source[bad:bad + width].decode("gb18030")
+                          if len(candidate) == 1:
+                              converted = (width, candidate)
+                              break
+                      except UnicodeDecodeError:
+                          pass
+                  if converted is None:
+                      raise SystemExit(f"Unrecognized malformed UTF-8 at byte offset {bad}; refusing lossy export")
+                  width, character = converted
+                  output.append(character)
+                  replacements += 1
+                  i = bad + width
+
+          encoded = "".join(output).encode("utf-8")
+          encoded.decode("utf-8")
+          Path(sys.argv[2]).write_bytes(encoded)
+          Path(sys.argv[3]).write_text(str(replacements) + "\n", encoding="ascii")
+          print(f"Subs-Check PRO export_encoding_repairs={replacements}")
+          PY
+          echo "Subs-Check PRO export_encoding_repairs=$(cat "$RUNNER_TEMP/subs-check-pro-normalize-count.txt")" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
           UTF8_STATUS="invalid"
-          if iconv -f UTF-8 -t UTF-8 "$OUTPUT_YAML" >/dev/null 2>&1; then
+          if iconv -f UTF-8 -t UTF-8 "$NORMALIZED_YAML" >/dev/null 2>&1; then
             UTF8_STATUS="valid"
           fi
           {
@@ -246,7 +289,7 @@ jobs:
               PROFILE="$RUNNER_TEMP/subs-check-pro-mihomo-test.yaml"
               {
                 printf 'mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n'
-                cat "$OUTPUT_YAML"
+                cat "$NORMALIZED_YAML"
               } > "$PROFILE"
               if "$RUNNER_TEMP/mihomo" -t -f "$PROFILE" > "$RUNNER_TEMP/subs-check-pro-mihomo-test.log" 2>&1; then
                 echo "Subs-Check PRO export_mihomo_config_test=passed"
@@ -319,6 +362,7 @@ jobs:
             build/reports/subs-check-pro-comparison/
             ${{ runner.temp }}/subs-check-pro-metrics.txt
             ${{ runner.temp }}/subs-check-pro/output/sub/all.yaml
+            ${{ runner.temp }}/subs-check-pro/output/sub/all.normalized.yaml
             ${{ runner.temp }}/subs-check-pro/subs-check-pro.log
             ${{ runner.temp }}/subs-check-pro-status.json
             ${{ runner.temp }}/subs-check-pro-mihomo-test.log
