@@ -181,7 +181,7 @@ jobs:
                 if (( settled_polls >= 3 )); then
                   completed=true
                   completion_reason="api-idle-stable-3-polls"
-                  printf '%s\n' "$STATUS"
+                  printf '%s\n' "$STATUS" > "$RUNNER_TEMP/subs-check-pro-status.json"
                   jq -e . "$RUNNER_TEMP/subs-check-pro-status.json" >/dev/null
                   echo "Subs-Check PRO reports fetching/checking idle for three consecutive polls."
                   break
@@ -294,6 +294,9 @@ jobs:
             fi
             echo
             echo "## 导出文件完整性"
+            if [[ -s "$RUNNER_TEMP/subs-check-pro-metrics.txt" ]]; then
+              grep -E 'export_utf8=|export_mihomo_config_test=|available_export_count_match=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
+            fi
             if grep -q 'export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
               echo "Subs-Check PRO 的 all.yaml 通过 UTF-8 字节检查；该文件是代理片段，不等同于完整 Mihomo 配置的启动验证。"
             elif grep -q 'export_utf8=invalid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
@@ -318,5 +321,6 @@ jobs:
             ${{ runner.temp }}/subs-check-pro/output/sub/all.yaml
             ${{ runner.temp }}/subs-check-pro/subs-check-pro.log
             ${{ runner.temp }}/subs-check-pro-status.json
+            ${{ runner.temp }}/subs-check-pro-mihomo-test.log
           if-no-files-found: warn
           retention-days: 30
