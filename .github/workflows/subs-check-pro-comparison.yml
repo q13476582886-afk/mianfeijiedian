@@ -303,6 +303,76 @@ jobs:
           } >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
           cat "$RUNNER_TEMP/subs-check-pro-metrics.txt"
 
+      - name: Normalize mixed-encoding export and validate with Mihomo
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_YAML="$RUNNER_TEMP/subs-check-pro/output/sub/all.yaml"
+          NORMALIZED_YAML="$RUNNER_TEMP/subs-check-pro/output/sub/all.utf8.yaml"
+          if [[ ! -s "$OUTPUT_YAML" ]]; then
+            echo "Subs-Check PRO export_mihomo_config_test=not-run-no-export" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+            exit 0
+          fi
+          RAW_UTF8_STATUS="invalid"
+          if iconv -f UTF-8 -t UTF-8 "$OUTPUT_YAML" >/dev/null 2>&1; then
+            RAW_UTF8_STATUS="valid"
+            cp "$OUTPUT_YAML" "$NORMALIZED_YAML"
+          else
+            python3 - "$OUTPUT_YAML" "$NORMALIZED_YAML" <<'PY'
+          from pathlib import Path
+          import sys
+
+          source = Path(sys.argv[1]).read_bytes()
+          decoded = source.decode("utf-8", errors="surrogateescape")
+          output = []
+          invalid_run = []
+
+          def flush_invalid():
+              if invalid_run:
+                  raw = bytes(ord(ch) - 0xDC00 for ch in invalid_run)
+                  output.append(raw.decode("gbk", errors="strict"))
+                  invalid_run.clear()
+
+          for char in decoded:
+              code = ord(char)
+              if 0xDC80 <= code <= 0xDCFF:
+                  invalid_run.append(char)
+              else:
+                  flush_invalid()
+                  output.append(char)
+          flush_invalid()
+
+          normalized = "".join(output)
+          normalized.encode("utf-8", errors="strict")
+          Path(sys.argv[2]).write_text(normalized, encoding="utf-8", newline="\n")
+          print("Mixed-encoding export normalized to UTF-8")
+          PY
+          fi
+          NORMALIZED_UTF8_STATUS="invalid"
+          if iconv -f UTF-8 -t UTF-8 "$NORMALIZED_YAML" >/dev/null 2>&1; then
+            NORMALIZED_UTF8_STATUS="valid"
+          fi
+          {
+            echo "Subs-Check PRO raw_export_utf8=$RAW_UTF8_STATUS"
+            echo "Subs-Check PRO normalized_export_utf8=$NORMALIZED_UTF8_STATUS"
+          } >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+          if [[ "$NORMALIZED_UTF8_STATUS" != "valid" ]]; then
+            echo "Subs-Check PRO export_mihomo_config_test=blocked-by-unrecoverable-encoding" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+            exit 0
+          fi
+          PROFILE="$RUNNER_TEMP/subs-check-pro-mihomo-test.yaml"
+          {
+            printf 'mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n'
+            cat "$NORMALIZED_YAML"
+          } > "$PROFILE"
+          if "$RUNNER_TEMP/mihomo" -t -f "$PROFILE" > "$RUNNER_TEMP/subs-check-pro-mihomo-test.log" 2>&1; then
+            echo "Subs-Check PRO export_mihomo_config_test=passed" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+          else
+            echo "Subs-Check PRO export_mihomo_config_test=failed" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
+            tail -n 30 "$RUNNER_TEMP/subs-check-pro-mihomo-test.log" || true
+          fi
+
       - name: Create comparison report
         if: always()
         shell: bash
@@ -338,7 +408,7 @@ jobs:
             echo
             echo "## 导出文件完整性"
             if [[ -s "$RUNNER_TEMP/subs-check-pro-metrics.txt" ]]; then
-              grep -E 'export_utf8=|export_mihomo_config_test=|available_export_count_match=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
+              grep -E 'export_utf8=|raw_export_utf8=|normalized_export_utf8=|export_mihomo_config_test=|available_export_count_match=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
             fi
             if grep -q 'export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
               echo "Subs-Check PRO 的 all.yaml 通过 UTF-8 字节检查；该文件是代理片段，不等同于完整 Mihomo 配置的启动验证。"
@@ -362,6 +432,7 @@ jobs:
             build/reports/subs-check-pro-comparison/
             ${{ runner.temp }}/subs-check-pro-metrics.txt
             ${{ runner.temp }}/subs-check-pro/output/sub/all.yaml
+            ${{ runner.temp }}/subs-check-pro/output/sub/all.utf8.yaml
             ${{ runner.temp }}/subs-check-pro/output/sub/all.normalized.yaml
             ${{ runner.temp }}/subs-check-pro/subs-check-pro.log
             ${{ runner.temp }}/subs-check-pro-status.json
