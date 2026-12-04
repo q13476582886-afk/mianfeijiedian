@@ -348,8 +348,8 @@ jobs:
           ]
           lines.extend(f"Subs-Check PRO semantic_rejected_{key}={value}" for key, value in rejected.items())
           with metrics_path.open("a", encoding="utf-8") as output:
-              output.write("\\n".join(lines) + "\\n")
-          print("\\n".join(lines))
+              output.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
           PY
           PROFILE="$RUNNER_TEMP/subs-check-pro-mihomo-test.yaml"
           {
@@ -398,7 +398,7 @@ jobs:
             echo
             echo "## 导出文件完整性"
             if [[ -s "$RUNNER_TEMP/subs-check-pro-metrics.txt" ]]; then
-              grep -E 'export_utf8=|raw_export_utf8=|normalized_export_utf8=|export_mihomo_config_test=|available_export_count_match=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
+              grep -E 'export_utf8=|raw_export_utf8=|normalized_export_utf8=|export_mihomo_config_test=|available_export_count_match=|semantic_' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
             fi
             if grep -q 'normalized_export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null && grep -q 'semantic_valid_records=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null && grep -q 'export_mihomo_config_test=passed' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
               echo "原始 all.yaml 的编码状态以 raw_export_utf8 为准；规范化副本经逐条结构检查后，剔除缺少名称、协议、服务器或有效端口的记录，生成 all.clean.yaml；清理后的文件通过 Mihomo 配置检查。原始文件与规范化文件均保留用于审计。"
