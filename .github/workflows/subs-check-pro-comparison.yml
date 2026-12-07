@@ -307,7 +307,7 @@ jobs:
           forbidden.update(range(0x7F, 0xA0))
           sanitized = text.translate({code: None for code in forbidden})
           removed_controls = len(text) - len(sanitized)
-          sanitized_path.write_text(sanitized, encoding="utf-8", newline="\\n")
+          sanitized_path.write_text(sanitized, encoding="utf-8")
           document = yaml.safe_load(sanitized)
           if not isinstance(document, dict) or not isinstance(document.get("proxies"), list):
               raise SystemExit("Export must be a YAML mapping with a proxies list")
