@@ -294,14 +294,21 @@ jobs:
             echo "Subs-Check PRO export_mihomo_config_test=blocked-by-unrecoverable-encoding" >> "$RUNNER_TEMP/subs-check-pro-metrics.txt"
             exit 0
           fi
+          SANITIZED_YAML="$RUNNER_TEMP/subs-check-pro/output/sub/all.sanitized.yaml"
           CLEAN_YAML="$RUNNER_TEMP/subs-check-pro/output/sub/all.clean.yaml"
-          python3 - "$NORMALIZED_YAML" "$CLEAN_YAML" "$RUNNER_TEMP/subs-check-pro-metrics.txt" <<'PY'
+          python3 - "$NORMALIZED_YAML" "$SANITIZED_YAML" "$CLEAN_YAML" "$RUNNER_TEMP/subs-check-pro-metrics.txt" <<'PY'
           from pathlib import Path
           import sys
           import yaml
 
-          source, destination, metrics_path = map(Path, sys.argv[1:])
-          document = yaml.safe_load(source.read_text(encoding="utf-8"))
+          source, sanitized_path, destination, metrics_path = map(Path, sys.argv[1:])
+          text = source.read_text(encoding="utf-8")
+          forbidden = {code for code in range(0x20) if code not in (0x09, 0x0A, 0x0D)}
+          forbidden.update(range(0x7F, 0xA0))
+          sanitized = text.translate({code: None for code in forbidden})
+          removed_controls = len(text) - len(sanitized)
+          sanitized_path.write_text(sanitized, encoding="utf-8", newline="\\n")
+          document = yaml.safe_load(sanitized)
           if not isinstance(document, dict) or not isinstance(document.get("proxies"), list):
               raise SystemExit("Export must be a YAML mapping with a proxies list")
 
@@ -342,6 +349,7 @@ jobs:
           total = len(document["proxies"])
           rejected_total = total - len(valid)
           lines = [
+              f"Subs-Check PRO semantic_sanitized_control_chars={removed_controls}",
               f"Subs-Check PRO semantic_total_records={total}",
               f"Subs-Check PRO semantic_valid_records={len(valid)}",
               f"Subs-Check PRO semantic_rejected_records={rejected_total}",
@@ -401,7 +409,7 @@ jobs:
               grep -E 'export_utf8=|raw_export_utf8=|normalized_export_utf8=|export_mihomo_config_test=|available_export_count_match=|semantic_' "$RUNNER_TEMP/subs-check-pro-metrics.txt" || true
             fi
             if grep -q 'normalized_export_utf8=valid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null && grep -q 'semantic_valid_records=' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null && grep -q 'export_mihomo_config_test=passed' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
-              echo "原始 all.yaml 的编码状态以 raw_export_utf8 为准；规范化副本经逐条结构检查后，剔除缺少名称、协议、服务器或有效端口的记录，生成 all.clean.yaml；清理后的文件通过 Mihomo 配置检查。原始文件与规范化文件均保留用于审计。"
+              echo "原始 all.yaml 的编码状态以 raw_export_utf8 为准；规范化副本先移除 YAML 不允许的控制字符，再逐条检查名称、协议、服务器和有效端口，生成 all.clean.yaml；清理后的文件通过 Mihomo 配置检查。原始、规范化、字符清理和最终文件均保留用于审计。"
             elif grep -q 'raw_export_utf8=invalid' "$RUNNER_TEMP/subs-check-pro-metrics.txt" 2>/dev/null; then
               echo "警告：原始 all.yaml 含无效 UTF-8 字节，且规范化副本未能通过完整检查。"
             else
@@ -423,6 +431,7 @@ jobs:
             ${{ runner.temp }}/subs-check-pro-metrics.txt
             ${{ runner.temp }}/subs-check-pro/output/sub/all.yaml
             ${{ runner.temp }}/subs-check-pro/output/sub/all.utf8.yaml
+            ${{ runner.temp }}/subs-check-pro/output/sub/all.sanitized.yaml
             ${{ runner.temp }}/subs-check-pro/output/sub/all.clean.yaml
             ${{ runner.temp }}/subs-check-pro/output/sub/all.normalized.yaml
             ${{ runner.temp }}/subs-check-pro/subs-check-pro.log
