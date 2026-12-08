@@ -1,11 +1,13 @@
 proxies:
 - name: verified-001
-  server: 23.94.78.254
+  server: 152.67.115.203
   port: 443
   type: hysteria2
-  password: 8JyKbwVKjhMSF8b1WjuIpImoXKUCfn6
-  sni: dl2.yuanshicheng.com
-  servername: dl2.yuanshicheng.com
+  password: 633bc3be486b646190661ac2387c150a
+  sni: www.bing.com
+  servername: www.bing.com
+  obfs: salamander
+  obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
   skip-cert-verify: true
 - name: verified-002
   server: 138.124.86.230
@@ -18,15 +20,3 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
-- name: verified-003
-  server: 47.244.120.197
-  port: 44867
-  type: vmess
-  uuid: 845e6b08-2919-4290-ade0-5dc7dcea59ca
-  alterId: 0
-  cipher: auto
-  network: ws
-  ws-opts:
-    path: /arki
-    headers:
-      Host: 47.244.120.197
