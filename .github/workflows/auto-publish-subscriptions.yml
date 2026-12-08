@@ -114,3 +114,13 @@ jobs:
           path: build/reports/subscription-diagnostics/
           if-no-files-found: warn
           retention-days: 30
+
+  refresh-status-site:
+    needs: collect-verify-publish
+    if: ${{ always() && !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: q13476582886-afk/mianfeijiedian/.github/workflows/node-site.yml@feature/node-status-site
