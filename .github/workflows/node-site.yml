@@ -1,0 +1,22 @@
+name: Deploy node status site
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/node-status-site]
+    paths: ['web/**', '.github/workflows/node-site.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - uses: actions/deploy-pages@v4

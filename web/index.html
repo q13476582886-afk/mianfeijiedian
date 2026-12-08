@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>节点观测站 · 订阅检测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f2;color:#173731;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:6vh 5vw}header{background:#173731;color:white;padding:clamp(24px,5vw,52px);border-radius:16px}h1{font-size:clamp(32px,6vw,60px);margin:0}h2{font-size:21px}section{margin:18px 0;background:white;padding:24px;border-radius:12px}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:16px}dt{color:#45625b}dd{margin:0;font-size:26px;font-weight:650}a{color:#006b58}button{margin:6px;padding:6px 12px;cursor:pointer}li{margin:6px 0}p{margin:8px 0}
+</style><main><header><h1>节点观测站</h1><p id="state" role="status">正在读取最近发布记录…</p></header>
+<section><h2>最近发布的检测结果</h2><dl id="metrics"></dl><p id="report"></p></section>
+<section><h2>订阅地址</h2><div id="links"></div></section>
+<section><h2>发布工作流记录</h2><ol id="history"></ol></section>
+<footer>数据来自公开订阅源。TCP 连通只表示端口可达；正式发布要求 Mihomo 经代理完成 HTTPS 请求。第三方节点的运营者和隐私保护无法核实，请避免通过这些节点传输敏感资料。</footer></main>
+<script type="module" src="./status.js"></script></html>

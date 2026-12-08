@@ -61,3 +61,9 @@ https://raw.githubusercontent.com/q13476582886-afk/mianfeijiedian/feature/multi-
 | V2RayN | Windows | [GitHub](https://github.com/2dust/v2rayN) |
 | V2RayNG | Android | [GitHub](https://github.com/2dust/v2rayNG) |
 | V2RayU | Mac | [GitHub](https://github.com/yanue/V2rayU) |
+
+## 节点状态网站
+
+静态入口在 `web/index.html`。本地可在仓库根目录执行 `python -m http.server 8000 --directory web`。页面查询功能分支的发布元数据，以同一提交读取报告和文件清单。超过两个检测周期（12 小时）隐藏订阅入口。发布工作流历史独立读取，网络或 GitHub API 限流会显示读取失败。
+
+在仓库 Settings → Pages 选择 GitHub Actions 并允许网站分支部署后，网站工作流可部署静态文件。订阅检测由独立工作流负责，定时触发需要该工作流位于默认分支。第三方代理的隐私和长期可用性无法保证。
