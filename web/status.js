@@ -13,6 +13,7 @@ function link(label, url) {
   a.href = url;
   return a;
 }
+const runs = get(api + "/actions/workflows/auto-publish-subscriptions.yml/runs?per_page=8&branch=" + branch);
 async function publication() {
   const commits = await get(api + "/commits?path=feed/latest.json&per_page=1&sha=" + branch);
   const sha = commits[0]?.sha;
@@ -38,7 +39,10 @@ async function publication() {
     byId("metrics").append(group);
   });
   byId("report").append(link("查看本次质量报告",raw + "latest-quality-report.md"));
-  if (stale || !(count > 0)) {
+  const latestRun = (await runs.catch(() => null))?.workflow_runs?.[0];
+  const current = latestRun?.conclusion === "success" && String(latestRun.id) === String(meta.run_id);
+  if (!current) byId("state").textContent += " · 尚未确认最近一轮成功发布";
+  if (!current || stale || !(count > 0)) {
     byId("links").textContent = "当前没有可确认有效的订阅。";
     return;
   }
@@ -56,7 +60,7 @@ async function publication() {
   }
 }
 async function history() {
-  const data = await get(api + "/actions/workflows/auto-publish-subscriptions.yml/runs?per_page=8&branch=" + branch);
+  const data = await runs;
   for (const run of data.workflow_runs) {
     const item = document.createElement("li");
     item.append(link("#" + run.run_number + " · " + (run.conclusion || run.status) + " · " + new Date(run.created_at).toLocaleString("zh-CN"),run.html_url));
