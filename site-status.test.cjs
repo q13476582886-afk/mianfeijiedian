@@ -18,7 +18,9 @@ async function check(stale,conclusion,expected){
   await new Promise(setImmediate);
   assert.equal(nodes.metrics.children.length,5);
   assert.equal(nodes.links.children.length,expected);
+  if(stale || conclusion !== "success") assert.match(nodes.links.textContent,/上次成功发布/);
 }
-Promise.all([check(false,"success",1),check(true,"success",0),check(false,"failure",0)])
+Promise.all([check(false,"success",1),check(true,"success",1),check(false,"failure",1)])
   .then(()=>console.log("Fresh, stale and failed publication checks passed"));
+
 

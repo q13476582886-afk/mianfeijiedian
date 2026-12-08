@@ -37,8 +37,7 @@ async function publication() {
   const current = latestRun?.conclusion === "success" && String(latestRun.id) === String(meta.run_id);
   if (!current) byId("state").textContent += " · 尚未确认最近一轮成功发布";
   if (!current || stale || !(count > 0)) {
-    byId("links").textContent = "当前没有可确认有效的订阅。";
-    return;
+    byId("links").textContent = "可复制固定地址。当前文件来自上次成功发布，节点可用性有待重新验证。";
   }
   for (const [label,file] of [["Clash / Mihomo","clash-latest.yaml"],["V2Ray / Xray","v2ray-latest.txt"]]) {
     if (!files.some(entry => entry.name === file && entry.size > 0)) continue;
@@ -64,4 +63,5 @@ async function history() {
 }
 publication().catch(() => { byId("state").textContent = "读取失败，请稍后刷新"; });
 history().catch(() => { byId("history").textContent = "暂时无法读取工作流记录"; });
+
 
