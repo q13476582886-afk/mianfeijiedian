@@ -5,13 +5,9 @@ async function check(stale,conclusion,expected){
   function element(){return {children:[],append(...items){this.children.push(...items)}}}
   const meta=JSON.parse(fs.readFileSync("feed/latest.json"));
   meta.updated_at_utc=new Date(Date.now()-(stale?86400000:0)).toISOString();
-  const responses=[
-    ["/commits?",[{sha:"a".repeat(40)}]],
-    ["/contents/",[{name:"clash-latest.yaml",size:100}]],
-    ["/runs?",{workflow_runs:[{id:meta.run_id,conclusion}]}],
-    ["latest.json",meta],
-    ["latest-quality-report.md",fs.readFileSync("feed/latest-quality-report.md","utf8")]
-  ];
+  const responses=[["./snapshot.json",{meta, sha:"a".repeat(40),
+    files:[{name:"clash-latest.yaml",size:100}],workflow_runs:[{id:meta.run_id,conclusion}],
+    report:fs.readFileSync("feed/latest-quality-report.md","utf8")}]];
   vm.runInNewContext(code,{
     document:{getElementById:id=>nodes[id]??=element(),createElement:element},
     fetch:async url=>{
@@ -25,3 +21,4 @@ async function check(stale,conclusion,expected){
 }
 Promise.all([check(false,"success",1),check(true,"success",0),check(false,"failure",0)])
   .then(()=>console.log("Fresh, stale and failed publication checks passed"));
+

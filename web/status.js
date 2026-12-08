@@ -13,16 +13,10 @@ function link(label, url) {
   a.href = url;
   return a;
 }
-const runs = get(api + "/actions/workflows/auto-publish-subscriptions.yml/runs?per_page=8&branch=" + branch);
+const snapshot = get("./snapshot.json");
 async function publication() {
-  const commits = await get(api + "/commits?path=feed/latest.json&per_page=1&sha=" + branch);
-  const sha = commits[0]?.sha;
-  if (!/^[a-f0-9]{40}$/.test(sha)) throw Error("缺少发布提交");
+  const {meta, report, files, sha, workflow_runs} = await snapshot;
   const raw = "https://raw.githubusercontent.com/" + repo + "/" + sha + "/feed/";
-  const [meta, report, files] = await Promise.all([
-    get(raw + "latest.json"), get(raw + "latest-quality-report.md", false),
-    get(api + "/contents/feed?ref=" + sha)
-  ]);
   const date = new Date(meta.updated_at_utc);
   if (!Number.isFinite(date.getTime())) throw Error("缺少有效发布时间");
   const fields = [["检测来源","Subscription sources checked"],["解析成功来源","Sources yielding nodes"],["去重节点","Unique parsed nodes"],["TCP 通过 / 抽样","TCP sample"],["HTTPS 严格通过","Mihomo protocol + HTTPS verified"]];
@@ -39,7 +33,7 @@ async function publication() {
     byId("metrics").append(group);
   });
   byId("report").append(link("查看本次质量报告",raw + "latest-quality-report.md"));
-  const latestRun = (await runs.catch(() => null))?.workflow_runs?.[0];
+  const latestRun = workflow_runs[0];
   const current = latestRun?.conclusion === "success" && String(latestRun.id) === String(meta.run_id);
   if (!current) byId("state").textContent += " · 尚未确认最近一轮成功发布";
   if (!current || stale || !(count > 0)) {
@@ -60,7 +54,7 @@ async function publication() {
   }
 }
 async function history() {
-  const data = await runs;
+  const data = await snapshot;
   for (const run of data.workflow_runs) {
     const item = document.createElement("li");
     item.append(link("#" + run.run_number + " · " + (run.conclusion || run.status) + " · " + new Date(run.created_at).toLocaleString("zh-CN"),run.html_url));
@@ -70,3 +64,4 @@ async function history() {
 }
 publication().catch(() => { byId("state").textContent = "读取失败，请稍后刷新"; });
 history().catch(() => { byId("history").textContent = "暂时无法读取工作流记录"; });
+

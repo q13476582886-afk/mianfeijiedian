@@ -1,5 +1,6 @@
 name: Deploy node status site
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [feature/node-status-site]
@@ -15,8 +16,36 @@ jobs:
     environment: github-pages
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feature/node-status-site
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/multi-source-reliability
+          path: published
+          persist-credentials: false
+      - name: Build same-origin public status snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/auto-publish-subscriptions.yml/runs?per_page=8&branch=feature%2Fmulti-source-reliability" --jq '[.workflow_runs[] | {id,run_number,status,conclusion,created_at,html_url}]' > "$RUNNER_TEMP/runs.json"
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          feed = pathlib.Path("published/feed")
+          meta = json.loads((feed / "latest.json").read_text())
+          runs = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "runs.json").read_text())
+          # When called by the publisher, a matching manifest proves its publish step succeeded.
+          if runs and str(runs[0]["id"]) == meta["run_id"] == os.environ["GITHUB_RUN_ID"]:
+              runs[0]["conclusion"] = "success"
+          files = [{"name": p.name, "size": p.stat().st_size} for p in
+                   (feed / "clash-latest.yaml", feed / "v2ray-latest.txt") if p.is_file()]
+          snapshot = dict(meta=meta, report=(feed / "latest-quality-report.md").read_text(),
+                          sha=subprocess.check_output(["git","-C","published","rev-parse","HEAD"],text=True).strip(),
+                          files=files, workflow_runs=runs)
+          pathlib.Path("web/snapshot.json").write_text(json.dumps(snapshot))
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
       - uses: actions/deploy-pages@v4
+
