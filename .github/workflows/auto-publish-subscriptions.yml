@@ -1,0 +1,15 @@
+name: Schedule verified subscriptions
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start publisher on the collection branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run auto-publish-subscriptions.yml --repo "$GITHUB_REPOSITORY" --ref feature/multi-source-reliability
