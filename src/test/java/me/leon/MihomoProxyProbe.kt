@@ -34,6 +34,7 @@ object MihomoProxyProbe {
         val errorType: String = "",
         val errorDetail: String = "",
         val testEndpoint: String = "",
+        val endpointTrace: String = "",
     )
 
     private data class VerifiedProxy(
@@ -55,6 +56,7 @@ object MihomoProxyProbe {
         val serializedFlow: String = "",
         val mihomoErrorDetail: String = "",
         val testEndpoint: String = "",
+        val endpointTrace: String = "",
     )
     private const val MIXED_PORT = 17890
     private const val CONTROLLER_PORT = 17891
@@ -170,6 +172,7 @@ object MihomoProxyProbe {
                     elapsedMs = System.currentTimeMillis() - startedAt,
                     mihomoErrorDetail = if (success) "" else readMihomoErrorLog(processLog, node),
                     testEndpoint = metrics.testEndpoint,
+                    endpointTrace = metrics.endpointTrace,
                 ))
                 val speed = metrics.downloadMbps
                     ?.let { String.format(java.util.Locale.US, "%.2f", it) }
@@ -506,11 +509,13 @@ object MihomoProxyProbe {
         var lastErrorType = ""
         var lastErrorDetail = ""
         var lastEndpoint = ""
+        val endpointAttempts = mutableListOf<String>()
 
         // A single public test host can be blocked or rate-limited independently.
         // Accept a node only if at least one independent HTTPS endpoint succeeds.
         for (endpoint in TEST_URLS) {
             lastEndpoint = endpoint
+            val endpointHost = runCatching { URL(endpoint).host }.getOrDefault("unknown")
             var endpointErrorType = ""
             var endpointErrorDetail = ""
             val status = runCatching {
@@ -543,16 +548,17 @@ object MihomoProxyProbe {
             lastStatus = status
             lastErrorType = endpointErrorType
             lastErrorDetail = endpointErrorDetail
+            endpointAttempts.add("$endpointHost:$status:${endpointErrorType.ifBlank { "none" }}")
             if (status in 200..299) {
                 val speed = measureDownloadMbps(proxy)
-                return RequestMetrics(status, lastLatency, speed, "", "", endpoint)
+                return RequestMetrics(status, lastLatency, speed, "", "", endpoint, endpointAttempts.joinToString("|"))
             }
             if (lastErrorType.isBlank()) {
                 lastErrorType = "HttpStatus"
                 lastErrorDetail = "HTTPS endpoint returned HTTP $status"
             }
         }
-        return RequestMetrics(lastStatus, lastLatency, null, lastErrorType, lastErrorDetail, lastEndpoint)
+        return RequestMetrics(lastStatus, lastLatency, null, lastErrorType, lastErrorDetail, lastEndpoint, endpointAttempts.joinToString("|"))
     }
 
     /**
@@ -587,7 +593,7 @@ object MihomoProxyProbe {
     private fun writeProbeChecks(checks: List<ProbeCheck>) {
         val directory = File("build/reports/subscription-diagnostics").apply { mkdirs() }
         val csv = buildString {
-            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow,mihomo_error_detail,test_endpoint")
+            appendLine("protocol,result,http_status,response_latency_ms,download_mbps,error_type,error_detail,elapsed_ms,source_flow,serialized_flow,mihomo_error_detail,test_endpoint,endpoint_trace")
             checks.forEach { check ->
                 appendLine(listOf(
                     check.protocol,
@@ -602,6 +608,7 @@ object MihomoProxyProbe {
                     check.serializedFlow,
                     check.mihomoErrorDetail,
                     check.testEndpoint,
+                    check.endpointTrace,
                 ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
             }
         }
