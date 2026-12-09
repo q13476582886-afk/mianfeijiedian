@@ -1,5 +1,12 @@
 proxies:
 - name: verified-001
+  server: 45.139.196.56
+  port: 443
+  type: hysteria2
+  password: 409d337a-0b96-44a4-a034-ff0febbbd2a5
+  sni: edge1.oneokser.com
+  servername: edge1.oneokser.com
+- name: verified-002
   server: 152.67.115.203
   port: 443
   type: hysteria2
@@ -9,3 +16,14 @@ proxies:
   obfs: salamander
   obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
   skip-cert-verify: true
+- name: verified-003
+  server: 138.124.86.230
+  port: 48115
+  type: vless
+  uuid: b2fe1fa4-6a79-4938-a3f4-63b54ae7f16b
+  tls: true
+  servername: 138-124-86-230.sslip.io
+  client-fingerprint: chrome
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 138-124-86-230-sslip-io
