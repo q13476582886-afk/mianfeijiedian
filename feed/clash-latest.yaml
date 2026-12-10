@@ -1,11 +1,11 @@
 proxies:
 - name: verified-001
-  server: 45.139.196.56
+  server: de.masikvpn.lol
   port: 443
   type: hysteria2
-  password: 409d337a-0b96-44a4-a034-ff0febbbd2a5
-  sni: edge1.oneokser.com
-  servername: edge1.oneokser.com
+  password: 9ee33b58-056f-403a-bca7-4949d8fd0e36
+  sni: buketmoi.online
+  servername: buketmoi.online
 - name: verified-002
   server: 138.124.86.230
   port: 48115
@@ -18,13 +18,6 @@ proxies:
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
 - name: verified-003
-  server: de.masikvpn.lol
-  port: 443
-  type: hysteria2
-  password: 9ee33b58-056f-403a-bca7-4949d8fd0e36
-  sni: buketmoi.online
-  servername: buketmoi.online
-- name: verified-004
   server: 152.67.115.203
   port: 443
   type: hysteria2
