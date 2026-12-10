@@ -1,13 +1,11 @@
 proxies:
 - name: verified-001
-  server: 172.111.38.246
-  port: 1270
-  type: vmess
-  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-  alterId: 0
-  cipher: auto
-  tls: true
-  servername: xmfhlpy.com
+  server: 45.139.196.56
+  port: 443
+  type: hysteria2
+  password: 409d337a-0b96-44a4-a034-ff0febbbd2a5
+  sni: edge1.oneokser.com
+  servername: edge1.oneokser.com
 - name: verified-002
   server: 138.124.86.230
   port: 48115
@@ -26,13 +24,3 @@ proxies:
   password: 9ee33b58-056f-403a-bca7-4949d8fd0e36
   sni: buketmoi.online
   servername: buketmoi.online
-- name: verified-004
-  server: 152.67.115.203
-  port: 443
-  type: hysteria2
-  password: 633bc3be486b646190661ac2387c150a
-  sni: www.bing.com
-  servername: www.bing.com
-  obfs: salamander
-  obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
-  skip-cert-verify: true
