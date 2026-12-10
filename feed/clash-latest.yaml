@@ -1,11 +1,14 @@
 proxies:
 - name: verified-001
-  server: de.masikvpn.lol
+  server: 152.67.115.203
   port: 443
   type: hysteria2
-  password: 9ee33b58-056f-403a-bca7-4949d8fd0e36
-  sni: buketmoi.online
-  servername: buketmoi.online
+  password: 633bc3be486b646190661ac2387c150a
+  sni: www.bing.com
+  servername: www.bing.com
+  obfs: salamander
+  obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
+  skip-cert-verify: true
 - name: verified-002
   server: 138.124.86.230
   port: 48115
@@ -18,12 +21,9 @@ proxies:
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
 - name: verified-003
-  server: 152.67.115.203
+  server: de.masikvpn.lol
   port: 443
   type: hysteria2
-  password: 633bc3be486b646190661ac2387c150a
-  sni: www.bing.com
-  servername: www.bing.com
-  obfs: salamander
-  obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
-  skip-cert-verify: true
+  password: 9ee33b58-056f-403a-bca7-4949d8fd0e36
+  sni: buketmoi.online
+  servername: buketmoi.online
