@@ -7,6 +7,16 @@ proxies:
   sni: edge1.oneokser.com
   servername: edge1.oneokser.com
 - name: verified-002
+  server: 152.67.115.203
+  port: 443
+  type: hysteria2
+  password: 633bc3be486b646190661ac2387c150a
+  sni: www.bing.com
+  servername: www.bing.com
+  obfs: salamander
+  obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
+  skip-cert-verify: true
+- name: verified-003
   server: 138.124.86.230
   port: 48115
   type: vless
