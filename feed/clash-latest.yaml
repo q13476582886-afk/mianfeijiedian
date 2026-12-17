@@ -32,11 +32,6 @@ proxies:
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
 - name: verified-005
-  server: dc1.evilnet.lat
-  port: 443
-  type: hysteria2
-  password: cf4bb54a-7b88-4edf-962b-8068c7ecfffa
-- name: verified-006
   server: 195.133.135.238
   port: 10086
   type: vmess
