@@ -1,5 +1,12 @@
 proxies:
 - name: verified-001
+  server: 68.67.199.45
+  port: 19999
+  type: ss
+  cipher: aes-256-gcm
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  udp: true
+- name: verified-002
   server: 138.124.86.230
   port: 48115
   type: vless
@@ -10,21 +17,14 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
-- name: verified-002
-  server: 103.112.70.144
-  port: 40812
-  type: vless
-  uuid: e12d6313-f094-484d-9bb7-7d232cc2eea3
-  tls: true
-  servername: de.jetstoreapp.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: vJz_VJOY2yUq045ZAp4zd1xiD1_Z95lfr60c3-iulFA
-    short-id: 74d2306dfa48ad69
-  network: grpc
-  grpc-opts:
-    grpc-service-name: 359506367b77
 - name: verified-003
+  server: 195.133.135.238
+  port: 10086
+  type: vmess
+  uuid: b831381d-6324-4d53-ad4f-8cda48b30811
+  alterId: 0
+  cipher: auto
+- name: verified-004
   server: 152.67.115.203
   port: 443
   type: hysteria2
@@ -34,3 +34,16 @@ proxies:
   obfs: salamander
   obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
   skip-cert-verify: true
+- name: verified-005
+  server: 104.21.3.133
+  port: 2083
+  type: vless
+  uuid: 2b8738de-1af5-4267-b101-c05707769ed4
+  tls: true
+  servername: fans.liverpool.qzz.io
+  client-fingerprint: firefox
+  network: ws
+  ws-opts:
+    path: /eyJqdW5rIjoiY0Y0cENQUmxsNyIsInByb3RvY29sIjoidmwiLCJtb2RlIjoicHJveHlpcCIsInBhbmVsSVBzIjpbXX0=
+    headers:
+      Host: fans.liverpool.qzz.io
