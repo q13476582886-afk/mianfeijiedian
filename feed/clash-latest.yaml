@@ -7,20 +7,6 @@ proxies:
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-002
-  server: 45.86.50.18
-  port: 19999
-  type: ss
-  cipher: aes-256-gcm
-  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-  udp: true
-- name: verified-003
-  server: 68.67.199.45
-  port: 19999
-  type: ss
-  cipher: aes-256-gcm
-  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-  udp: true
-- name: verified-004
   server: 169.197.141.169
   port: 11371
   type: vmess
@@ -29,6 +15,20 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
+- name: verified-003
+  server: 68.67.199.45
+  port: 19999
+  type: ss
+  cipher: aes-256-gcm
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  udp: true
+- name: verified-004
+  server: 45.86.50.18
+  port: 19999
+  type: ss
+  cipher: aes-256-gcm
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  udp: true
 - name: verified-005
   server: 82.153.233.72
   port: 19999
@@ -56,6 +56,17 @@ proxies:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
 - name: verified-008
+  server: 138.124.86.230
+  port: 48115
+  type: vless
+  uuid: b2fe1fa4-6a79-4938-a3f4-63b54ae7f16b
+  tls: true
+  servername: 138-124-86-230.sslip.io
+  client-fingerprint: chrome
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 138-124-86-230-sslip-io
+- name: verified-009
   server: 62.93.166.132
   port: 52014
   type: vless
@@ -67,22 +78,11 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: verified-009
+- name: verified-010
   server: dc1.evilnet.lat
   port: 443
   type: hysteria2
   password: cf4bb54a-7b88-4edf-962b-8068c7ecfffa
-- name: verified-010
-  server: 138.124.86.230
-  port: 48115
-  type: vless
-  uuid: b2fe1fa4-6a79-4938-a3f4-63b54ae7f16b
-  tls: true
-  servername: 138-124-86-230.sslip.io
-  client-fingerprint: chrome
-  network: grpc
-  grpc-opts:
-    grpc-service-name: 138-124-86-230-sslip-io
 - name: verified-011
   server: sclass-c2.catcat321.com
   port: 20003
@@ -91,3 +91,10 @@ proxies:
   tls: true
   sni: hk.catxstar.com
   servername: hk.catxstar.com
+- name: verified-012
+  server: 195.133.135.238
+  port: 10086
+  type: vmess
+  uuid: b831381d-6324-4d53-ad4f-8cda48b30811
+  alterId: 0
+  cipher: auto
