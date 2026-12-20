@@ -61,22 +61,3 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
-- name: verified-009
-  server: dc1.evilnet.lat
-  port: 443
-  type: hysteria2
-  password: cf4bb54a-7b88-4edf-962b-8068c7ecfffa
-- name: verified-010
-  server: 5.175.136.248
-  port: 443
-  type: hysteria2
-  password: 5f9bc9fb-5e7b-46de-b745-b30ebdf2827d
-  sni: parcelgamma.ratethatrestaurant.org
-  servername: parcelgamma.ratethatrestaurant.org
-- name: verified-011
-  server: 195.133.135.238
-  port: 10086
-  type: vmess
-  uuid: b831381d-6324-4d53-ad4f-8cda48b30811
-  alterId: 0
-  cipher: auto
