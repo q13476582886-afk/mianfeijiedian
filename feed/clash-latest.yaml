@@ -44,20 +44,13 @@ proxies:
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-007
-  server: 15.237.183.254
-  port: 443
-  type: ss
-  cipher: 2022-blake3-chacha20-poly1305
-  password: +Swuws7mvR4pbA6jXQMD2jNPg0A9xX/Ozu+aHYTMdvg=
-  udp: true
-- name: verified-008
   server: 31.77.117.9
   port: 19999
   type: ss
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
-- name: verified-009
+- name: verified-008
   server: 151.242.31.60
   port: 11371
   type: vmess
@@ -66,7 +59,7 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: verified-010
+- name: verified-009
   server: 138.124.86.230
   port: 48115
   type: vless
@@ -77,3 +70,17 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: 138-124-86-230-sslip-io
+- name: verified-010
+  server: 5.175.136.248
+  port: 443
+  type: hysteria2
+  password: 5f9bc9fb-5e7b-46de-b745-b30ebdf2827d
+  sni: parcelgamma.ratethatrestaurant.org
+  servername: parcelgamma.ratethatrestaurant.org
+- name: verified-011
+  server: 15.237.183.254
+  port: 443
+  type: ss
+  cipher: 2022-blake3-chacha20-poly1305
+  password: +Swuws7mvR4pbA6jXQMD2jNPg0A9xX/Ozu+aHYTMdvg=
+  udp: true
