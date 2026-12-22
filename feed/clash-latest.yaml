@@ -96,10 +96,3 @@ proxies:
   password: 5f9bc9fb-5e7b-46de-b745-b30ebdf2827d
   sni: parcelgamma.ratethatrestaurant.org
   servername: parcelgamma.ratethatrestaurant.org
-- name: verified-013
-  server: 195.133.135.238
-  port: 10086
-  type: vmess
-  uuid: b831381d-6324-4d53-ad4f-8cda48b30811
-  alterId: 0
-  cipher: auto
