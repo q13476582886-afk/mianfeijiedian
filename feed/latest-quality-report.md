@@ -4,9 +4,9 @@
 - Source lists yielding URLs: 2
 - Unique URLs discovered from source lists: 218
 - Subscription sources checked: 232
-- Sources yielding nodes: 86
-- Unique parsed nodes: 61580
-- TCP sample: 59 / 100
+- Sources yielding nodes: 88
+- Unique parsed nodes: 63281
+- TCP sample: 58 / 100
 - Mihomo protocol + HTTPS verified: 11
 - Verified proxies are ranked by response latency, then download throughput.
 
@@ -15,9 +15,9 @@
 
 ## Subscription-source outcome counts
 - empty_body: 6
-- fetch_error: 25
+- fetch_error: 23
 - http_error: 45
-- parsed: 86
+- parsed: 88
 - recognized_but_unparsed: 2
 - unsupported_format: 7
 - unsupported_protocols: 8
