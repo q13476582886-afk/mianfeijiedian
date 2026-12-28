@@ -4,10 +4,10 @@
 - Source lists yielding URLs: 2
 - Unique URLs discovered from source lists: 218
 - Subscription sources checked: 232
-- Sources yielding nodes: 87
-- Unique parsed nodes: 56885
-- TCP sample: 61 / 100
-- Mihomo protocol + HTTPS verified: 13
+- Sources yielding nodes: 88
+- Unique parsed nodes: 56000
+- TCP sample: 57 / 100
+- Mihomo protocol + HTTPS verified: 14
 - Verified proxies are ranked by response latency, then download throughput.
 
 ## Source-list outcome counts
@@ -16,11 +16,11 @@
 ## Subscription-source outcome counts
 - empty_body: 6
 - fetch_error: 20
-- http_error: 49
-- parsed: 87
+- http_error: 47
+- parsed: 88
 - recognized_but_unparsed: 2
 - unsupported_format: 7
 - unsupported_protocols: 8
-- yaml_empty: 53
+- yaml_empty: 54
 
 TCP means socket connection only. Mihomo-verified means a real proxy protocol connection and a successful HTTPS request through that proxy.
