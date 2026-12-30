@@ -21,15 +21,6 @@ proxies:
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-004
-  server: 172.111.38.246
-  port: 1270
-  type: vmess
-  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-  alterId: 0
-  cipher: auto
-  tls: true
-  servername: xmfhlpy.com
-- name: verified-005
   server: 38.86.135.39
   port: 52014
   type: vless
@@ -41,7 +32,7 @@ proxies:
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
-- name: verified-006
+- name: verified-005
   server: 169.197.141.169
   port: 11371
   type: vmess
@@ -50,6 +41,13 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
+- name: verified-006
+  server: 18.171.186.40
+  port: 443
+  type: ss
+  cipher: 2022-blake3-chacha20-poly1305
+  password: Cg2Dw4OhdBZhqbeO9ZTA3g/Gk/AvsrYZGhAJeGnQIx4=
+  udp: true
 - name: verified-007
   server: 167.17.64.2
   port: 19999
@@ -58,11 +56,11 @@ proxies:
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-008
-  server: 18.171.186.40
-  port: 443
+  server: 31.77.117.9
+  port: 19999
   type: ss
-  cipher: 2022-blake3-chacha20-poly1305
-  password: Cg2Dw4OhdBZhqbeO9ZTA3g/Gk/AvsrYZGhAJeGnQIx4=
+  cipher: aes-256-gcm
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-009
   server: 202.50.253.72
@@ -72,13 +70,6 @@ proxies:
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
 - name: verified-010
-  server: 31.77.117.9
-  port: 19999
-  type: ss
-  cipher: aes-256-gcm
-  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
-  udp: true
-- name: verified-011
   server: 151.242.31.60
   port: 11371
   type: vmess
@@ -87,7 +78,7 @@ proxies:
   cipher: auto
   tls: true
   servername: xmfhlpy.com
-- name: verified-012
+- name: verified-011
   server: 152.67.115.203
   port: 443
   type: hysteria2
@@ -97,3 +88,15 @@ proxies:
   obfs: salamander
   obfs-password: 850a3fb1cd33a28f12d837578ae1a2e7
   skip-cert-verify: true
+- name: verified-012
+  server: 109.176.202.7
+  port: 443
+  type: vless
+  uuid: 7f116341-0109-4266-875b-828176e74040
+  tls: true
+  servername: id-nl-01.mintrocket.org
+  flow: xtls-rprx-vision
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: XU7da9vkBex4TUPo1d-ctFY_N6zouBiCRnbnUK82i3Q
+    short-id: fee1f986a72444db
